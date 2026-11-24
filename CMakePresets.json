@@ -13,6 +13,13 @@
       }
     },
     {
+      "name": "with-sanitizers",
+      "hidden": true,
+      "cacheVariables": {
+        "SANITIZERS": "address,undefined"
+      }
+    },
+    {
       "name": "standalone-ci-release",
       "inherits": "standalone-ci-base",
       "cacheVariables": {
@@ -26,6 +33,14 @@
         "CMAKE_BUILD_TYPE": "Debug",
         "HAVE_ROL_DEBUG": true
       }
+    },
+    {
+      "name": "standalone-ci-release-sanitized",
+      "inherits": ["standalone-ci-release", "with-sanitizers"]
+    },
+    {
+      "name": "standalone-ci-debug-sanitized",
+      "inherits": ["standalone-ci-debug", "with-sanitizers"]
     },
     {
       "name": "standalone-dev",

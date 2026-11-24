@@ -24,18 +24,22 @@ jobs:
           - compiler: gcc-12
             cxx: g++-12
             fortran: gfortran-12
+            sanitized: true
             install: false
           - compiler: gcc-14
             cxx: g++-14
             fortran: gfortran-14
+            sanitized: false
             install: false
           - compiler: clang-18
             cxx: clang++-18
             fortran: gfortran-14
+            sanitized: true
             install: false
           - compiler: clang-19
             cxx: clang++-19
             fortran: gfortran-14
+            sanitized: false
             install: true
     steps:
     - name: Checkout ROL
@@ -58,13 +62,19 @@ jobs:
         command -v "${{ matrix.fortran }}"
     - name: Configure ROL
       run: |
-        cmake --preset standalone-ci-${{ matrix.build_type }} \
+        cmake --preset standalone-ci-${{ matrix.build_type }}${{ case(matrix.sanitized, '-sanitized', '') }} \
               -D CMAKE_CXX_COMPILER=${{ matrix.cxx }} \
               -D CMAKE_Fortran_COMPILER=${{ matrix.fortran }} \
               -D CMAKE_CXX_COMPILER_LAUNCHER=ccache \
               -B "build-${{ matrix.compiler }}" \
               -S .
     - name: Build ROL
-      run: cmake --build "build-${{ matrix.compiler }}"
+      run: |
+        [[ ${{ matrix.sanitized }} == "true" ]] && n_parallel_jobs=$(($(nproc)/2+1)) || n_parallel_jobs=$(($(nproc)+2))
+        echo "Building with $n_parallel_jobs jobs"
+        cmake --build "build-${{ matrix.compiler }}" --parallel $n_parallel_jobs
     - name: Run CTest
-      run: ctest --test-dir "build-${{ matrix.compiler }}" --output-on-failure
+      run: |
+        export ASAN_OPTIONS=abort_on_error=0:fast_unwind_on_malloc=1:detect_odr_violation=1
+        export UBSAN_OPTIONS=print_stacktrace=1
+        ctest --test-dir "build-${{ matrix.compiler }}" --output-on-failure
