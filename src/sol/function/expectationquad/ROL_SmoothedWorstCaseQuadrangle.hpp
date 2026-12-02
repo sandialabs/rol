@@ -130,7 +130,7 @@ public:
     const Real zero(0), one(1);
     std::vector<Real> X = {-eps_, zero, -eps_-one};
     std::vector<std::string> name = {"-eps", "0", "-1-eps"};
-    ExpectationQuad<Real>::check(X,name);
+    ExpectationQuad<Real>::checkDerivative(X,name);
   }
 
 };

@@ -194,7 +194,7 @@ public:
     const Real zero(0);
     std::vector<Real> X = {ub_, zero, lb_};
     std::vector<std::string> name = {"ub", "0", "lb"};
-    ExpectationQuad<Real>::check(X,name);
+    ExpectationQuad<Real>::checkDerivative(X,name);
   }
 
 };
