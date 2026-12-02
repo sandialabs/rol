@@ -1,0 +1,223 @@
+// @HEADER
+// *****************************************************************************
+//               Rapid Optimization Library (ROL) Package
+//
+// Copyright 2014 NTESS and the ROL contributors.
+// SPDX-License-Identifier: BSD-3-Clause
+// *****************************************************************************
+// @HEADER
+
+/*! \file  test_03.cpp
+    \brief Test ROL::OED::GreedyObjectiveRiskNeutral (risk-neutral greedy D-optimality).
+*/
+
+#include "ROL_StdObjective.hpp"
+#include "ROL_BatchManager.hpp"
+#include "ROL_UserInputGenerator.hpp"
+#include "ROL_Stream.hpp"
+
+#include "ROL_OED_GreedyAlgorithm.hpp"
+#include "ROL_OED_Factory.hpp"
+#include "ROL_OED_StdMomentOperator.hpp"
+
+#include "ROL_GlobalMPISession.hpp"
+
+#include <fstream>
+#include <iostream>
+
+template<typename Real>
+class PolynomialModel : public ROL::StdObjective<Real> {
+private:
+  const unsigned deg_;
+
+public:
+  PolynomialModel(unsigned deg = 2) : deg_(deg) {}
+
+  Real value(const std::vector<Real> &theta, Real &tol) override {
+    Real val(0), xpow(1);
+    for (unsigned i = 0; i <= deg_; ++i) {
+      val  += theta[i] * xpow;
+      xpow *= ROL::Objective<Real>::getParameter()[0];
+    }
+    return val;
+  }
+
+  void gradient(std::vector<Real> &g, const std::vector<Real> &theta, Real &tol) override {
+    Real xpow(1);
+    for (unsigned i = 0; i <= deg_; ++i) {
+      g[i]  = xpow;
+      xpow *= ROL::Objective<Real>::getParameter()[0];
+    }
+  }
+};
+
+template<typename Real>
+class PolynomialNoise : public ROL::OED::Noise<Real> {
+private:
+  const Real alpha_;
+
+public:
+  PolynomialNoise(Real alpha = Real(1)) : alpha_(alpha) {}
+
+  Real evaluate(const std::vector<Real> &x) const override {
+    return std::exp(alpha_ * std::abs(x[0])) / std::exp(alpha_);
+  }
+};
+
+template<typename Real>
+class RegularizationOperator : public ROL::LinearOperator<Real> {
+private:
+  const Real alpha_;
+
+public:
+  RegularizationOperator(Real alpha = Real(1)) : alpha_(alpha) {}
+
+  void apply(ROL::Vector<Real> &Px, const ROL::Vector<Real> &x, Real &tol) const override {
+    Px.set(x);
+    Px.scale(alpha_);
+  }
+
+  void applyInverse(ROL::Vector<Real> &Px, const ROL::Vector<Real> &x, Real &tol) const override {
+    Px.set(x);
+    Px.scale(static_cast<Real>(1)/alpha_);
+  }
+
+  void applyAdjoint(ROL::Vector<Real> &Px, const ROL::Vector<Real> &x, Real &tol) const override {
+    apply(Px,x,tol);
+  }
+
+  void applyAdjointInverse(ROL::Vector<Real> &Px, const ROL::Vector<Real> &x, Real &tol) const override {
+    applyInverse(Px,x,tol);
+  }
+};
+
+typedef double RealT;
+
+int main(int argc, char *argv[]) {
+
+  ROL::GlobalMPISession mpiSession(&argc, &argv);
+
+  int iprint = argc - 1;
+  ROL::Ptr<std::ostream> outStream;
+  ROL::nullstream bhs;
+  if (iprint > 0)
+    outStream = ROL::makePtrFromRef(std::cout);
+  else
+    outStream = ROL::makePtrFromRef(bhs);
+
+  int errorFlag = 0;
+  const RealT errtol = static_cast<RealT>(1e2)*std::sqrt(ROL::ROL_EPSILON<RealT>());
+
+  try {
+    // Candidate experiments: x_i in [-1, 1], shared by both parameter samples.
+    const int deg = 3, nsamp = 21;
+    std::ofstream ptfile("points_03.txt"), wtfile("weights_03.txt");
+    for (int i = 0; i < nsamp; ++i) {
+      ptfile << static_cast<RealT>(2*i)/static_cast<RealT>(nsamp-1) - static_cast<RealT>(1) << std::endl;
+      wtfile << static_cast<RealT>(1)/static_cast<RealT>(nsamp) << std::endl;
+    }
+    ptfile.close();
+    wtfile.close();
+    auto bman    = ROL::makePtr<ROL::BatchManager<RealT>>();
+    auto sampler = ROL::makePtr<ROL::UserInputGenerator<RealT>>("points_03.txt","weights_03.txt",nsamp,1,bman);
+    auto theta   = ROL::makePtr<ROL::StdVector<RealT>>(deg+1,1);
+    auto model   = ROL::makePtr<PolynomialModel<RealT>>(deg);
+
+    // Two "samples" with different information: homoscedastic and heteroscedastic noise.
+    auto type = ROL::OED::StringToRegressionType("Least Squares");
+    auto P  = ROL::makePtr<RegularizationOperator<RealT>>(1e-2);
+    auto M1 = ROL::makePtr<ROL::OED::StdMomentOperator<RealT>>(type,ROL::nullPtr);
+    auto M2 = ROL::makePtr<ROL::OED::StdMomentOperator<RealT>>(type,ROL::makePtr<PolynomialNoise<RealT>>(3.0));
+    M1->setPerturbation(P);
+    M2->setPerturbation(P);
+    M1->generateFactors(model,theta,sampler);
+    M2->generateFactors(model,theta,sampler);
+
+    ROL::ParameterList list;
+    list.sublist("OED").set("Optimality Type","D");
+    auto factory = ROL::makePtr<ROL::OED::Factory<RealT>>(model,sampler,theta,M1,list);
+    auto wfull = factory->createDesignVector(); wfull->setScalar(1);
+    auto wpart = factory->createDesignVector(); wpart->setScalar(1);
+    const unsigned ind = 4;
+    (*ROL::staticPtrCast<ROL::ProbabilityVector<RealT>>(wpart)->getVector())[ind] = 0;
+
+    // 1. One objective with weight 1 reproduces D-optimality, with a logarithmic increment.
+    for (bool del : {false, true}) {
+      auto d  = ROL::makePtr<ROL::OED::GreedyObjectiveD<RealT>>(M1,del);
+      auto rn = ROL::makePtr<ROL::OED::GreedyObjectiveRiskNeutral<RealT>>(
+          std::vector<ROL::Ptr<ROL::OED::GreedyObjective<RealT>>>{d}, std::vector<RealT>{1});
+      auto& w = del ? *wfull : *wpart;
+      d->update(w); rn->update(w);
+      const RealT inc = d->computeIncrement(w,ind);
+      const RealT logInc = del ? -std::log(1-inc) : std::log(1+inc);
+      const RealT err = std::max(std::abs(rn->value(w)-d->value(w)), std::abs(rn->computeIncrement(w,ind)-logInc));
+      *outStream << "  single sample, " << (del ? "deletion" : "addition") << ": error " << err << std::endl;
+      if (err > errtol) errorFlag++;
+    }
+
+    // 2. Two weighted objectives: the value is the weighted sum, and the increment is the change
+    //    in value from adding (removing) experiment ind.
+    const std::vector<RealT> wts{0.3, 0.7};
+    for (bool del : {false, true}) {
+      std::vector<ROL::Ptr<ROL::OED::GreedyObjective<RealT>>> objs{
+          ROL::makePtr<ROL::OED::GreedyObjectiveD<RealT>>(M1,del),
+          ROL::makePtr<ROL::OED::GreedyObjectiveD<RealT>>(M2,del)};
+      auto rn = ROL::makePtr<ROL::OED::GreedyObjectiveRiskNeutral<RealT>>(objs,wts);
+      rn->update(*wpart);
+      const RealT vpart = rn->value(*wpart);
+      RealT vsum(0);
+      for (unsigned k = 0; k < 2; ++k) { objs[k]->update(*wpart); vsum += wts[k]*objs[k]->value(*wpart); }
+      rn->update(*wfull);
+      const RealT vfull = rn->value(*wfull);
+      rn->update(del ? *wfull : *wpart);
+      const RealT inc = rn->computeIncrement(del ? *wfull : *wpart,ind);
+      // Value is -sum w log det: adding ind lowers it by inc; removing ind raises it by inc.
+      const RealT err = std::max(std::abs(vpart-vsum), std::abs((vpart-vfull)-inc));
+      *outStream << "  two samples, " << (del ? "deletion" : "addition") << ": value " << vfull
+                 << ", increment " << inc << ", error " << err << std::endl;
+      if (err > errtol) errorFlag++;
+    }
+
+    // 3. Greedy addition: the first selected experiment maximizes the weighted log det increment.
+    list.sublist("OED").sublist("Greedy").set("Use Deletion",false);
+    auto cost = factory->createDesignVector(); cost->setScalar(1);
+    std::vector<ROL::Ptr<ROL::OED::GreedyObjective<RealT>>> objs{
+        ROL::makePtr<ROL::OED::GreedyObjectiveD<RealT>>(M1,false),
+        ROL::makePtr<ROL::OED::GreedyObjectiveD<RealT>>(M2,false)};
+    auto design = ROL::OED::GreedyAlgorithmRiskNeutral<RealT,unsigned>(objs,wts,cost,4.0,list,ROL::nullPtr,*outStream);
+    const auto& wd = *ROL::staticPtrCast<ROL::ProbabilityVector<RealT>>(design)->getVector();
+    RealT nsel(0);
+    for (auto v : wd) nsel += v;
+    auto rn = ROL::makePtr<ROL::OED::GreedyObjectiveRiskNeutral<RealT>>(objs,wts);
+    auto wzero = factory->createDesignVector(); wzero->zero();
+    rn->update(*wzero);
+    int best = -1; RealT bestInc(0);
+    for (int i = 0; i < nsamp; ++i) {
+      const RealT inc = rn->computeIncrement(*wzero,i);
+      if (best < 0 || inc > bestInc) { best = i; bestInc = inc; }
+    }
+    auto w1 = factory->createDesignVector(); w1->zero();
+    (*ROL::staticPtrCast<ROL::ProbabilityVector<RealT>>(w1)->getVector())[best] = 1;
+    RealT bestBrute(-1e300); int bestBruteInd = -1;
+    for (int i = 0; i < nsamp; ++i) {
+      auto wi = factory->createDesignVector(); wi->zero();
+      (*ROL::staticPtrCast<ROL::ProbabilityVector<RealT>>(wi)->getVector())[i] = 1;
+      rn->update(*wi);
+      const RealT v = -rn->value(*wi);
+      if (v > bestBrute) { bestBrute = v; bestBruteInd = i; }
+    }
+    *outStream << "  greedy: " << nsel << " experiments selected; first by increment " << best
+               << ", by brute force " << bestBruteInd << "; selected in design: " << wd[best] << std::endl;
+    if (std::abs(nsel-4) > errtol || best != bestBruteInd || wd[best] != 1) errorFlag++;
+  }
+
+  catch (std::logic_error& err) {
+    *outStream << err.what() << "\n";
+    errorFlag = -1000;
+  };
+
+  if (errorFlag != 0) std::cout << "End Result: TEST FAILED\n";
+  else                std::cout << "End Result: TEST PASSED\n";
+
+  return 0;
+}
