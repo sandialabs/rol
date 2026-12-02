@@ -83,7 +83,7 @@ public:
     ExpectationQuad<Real>::check();
     std::vector<Real> X = {beta_, -beta_};
     std::vector<std::string> name = {"beta", "-beta"};
-    ExpectationQuad<Real>::check(X,name,1);
+    ExpectationQuad<Real>::checkDerivative(X,name,1);
   }
 
 };
