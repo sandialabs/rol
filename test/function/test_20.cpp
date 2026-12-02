@@ -282,11 +282,14 @@ public:
                            const ROL::Ptr<ROL::Vector<Real>> &control,
                            const ROL::Ptr<ROL::Vector<Real>> &adjoint,
                            const int numGN)
-    : ROL::Reduced_Objective_SimOpt<Real>(obj,con,state,control,adjoint,true,2), numGN_(numGN) {}
+    : ROL::Reduced_Objective_SimOpt<Real>(obj,con,state,control,adjoint,true,
+                                          ROL::HessianApproximation::GaussNewton), numGN_(numGN) {}
 
   void update(const ROL::Vector<Real> &z, ROL::UpdateType type, int iter = -1) override {
     ROL::Reduced_Objective_SimOpt<Real>::update(z,type,iter);
-    if (iter >= 0) this->setHessApprox((iter < numGN_) ? 2 : 0);
+    if (iter >= 0)
+      this->setHessApprox((iter < numGN_) ? ROL::HessianApproximation::GaussNewton
+                                          : ROL::HessianApproximation::None);
   }
 };
 
@@ -357,13 +360,14 @@ int main(int argc, char *argv[]) {
     /*************************************************************************/
     /************* INITIALIZE REDUCED OBJECTIVES *****************************/
     /*************************************************************************/
-    // The last argument is the Hessian approximation (0: none, 1: finite differences,
-    // 2: Gauss-Newton, 3: Gauss-Newton without the mixed derivatives of the objective).
+    // The last argument is the Hessian approximation.
     bool storage = true;
     ROL::Ptr<ROL::Objective<RealT>> robj
-      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(obj,con,up,zp,lp,storage,0);
+      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(obj,con,up,zp,lp,storage,
+                                                         ROL::HessianApproximation::None);
     ROL::Ptr<ROL::Objective<RealT>> robjGN
-      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(obj,con,up,zp,lp,storage,2);
+      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(obj,con,up,zp,lp,storage,
+                                                         ROL::HessianApproximation::GaussNewton);
 
     /*************************************************************************/
     /************* CHECK DERIVATIVES OF THE TEST PROBLEM *********************/
@@ -556,9 +560,11 @@ int main(int argc, char *argv[]) {
     conLin->setSolveParameters(list);
     obj->setData(std::vector<RealT>(nobs,one));
     ROL::Ptr<ROL::Objective<RealT>> robjLin
-      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(obj,conLin,up,zp,lp,storage,0);
+      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(obj,conLin,up,zp,lp,storage,
+                                                         ROL::HessianApproximation::None);
     ROL::Ptr<ROL::Objective<RealT>> robjLinGN
-      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(obj,conLin,up,zp,lp,storage,2);
+      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(obj,conLin,up,zp,lp,storage,
+                                                         ROL::HessianApproximation::GaussNewton);
     robjLin->update(*zp,ROL::UpdateType::Initial);
     robjLinGN->update(*zp,ROL::UpdateType::Initial);
     RealT fz = robjLinGN->value(*zp,tol);
@@ -603,11 +609,14 @@ int main(int argc, char *argv[]) {
     ROL::Ptr<Objective_Tracking<RealT>> objMix
       = ROL::makePtr<Objective_Tracking<RealT>>(std::vector<RealT>(nobs,one),alpha,gamma);
     ROL::Ptr<ROL::Objective<RealT>> robjMix
-      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(objMix,con,up,zp,lp,storage,0);
+      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(objMix,con,up,zp,lp,storage,
+                                                         ROL::HessianApproximation::None);
     ROL::Ptr<ROL::Objective<RealT>> robjMixGN
-      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(objMix,con,up,zp,lp,storage,2);
-    ROL::Ptr<ROL::Objective<RealT>> robjMixGN3
-      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(objMix,con,up,zp,lp,storage,3);
+      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(objMix,con,up,zp,lp,storage,
+                                                         ROL::HessianApproximation::GaussNewton);
+    ROL::Ptr<ROL::Objective<RealT>> robjMixGNM
+      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(objMix,con,up,zp,lp,storage,
+                                                         ROL::HessianApproximation::GaussNewtonMixed);
     *outStream << "\nCheck derivatives with mixed derivatives of the objective\n";
     robjMix->update(*zp,ROL::UpdateType::Initial);
     gcheck = robjMix->checkGradient(*zp,*vp,true,*outStream,7,2);
@@ -621,12 +630,12 @@ int main(int argc, char *argv[]) {
     errorFlag += ((gerr > tol) ? 1 : 0) + ((herr > tol) ? 1 : 0);
     robjGN->update(*zp,ROL::UpdateType::Initial);
     robjMixGN->update(*zp,ROL::UpdateType::Initial);
-    robjMixGN3->update(*zp,ROL::UpdateType::Initial);
+    robjMixGNM->update(*zp,ROL::UpdateType::Initial);
     robjGN->hessVec(*hvGN,*vp,*zp,tol);
-    robjMixGN->hessVec(*hv,*vp,*zp,tol);
+    robjMixGNM->hessVec(*hv,*vp,*zp,tol);
     // The constraint Hessian must not be applied.
     nhess = con->getNumberHessianCalls();
-    robjMixGN3->hessVec(*dhv,*vp,*zp,tol);
+    robjMixGN->hessVec(*dhv,*vp,*zp,tol);
     errorFlag += (con->getNumberHessianCalls() != nhess) ? 1 : 0;
     dhv->axpy(-one,*hvGN);
     RealT nomixerr = dhv->norm()/hvGN->norm();
@@ -658,14 +667,15 @@ int main(int argc, char *argv[]) {
     // The finite-difference Hessian uses gradients only, so the constraint
     // Hessian must not be applied.
     ROL::Ptr<ROL::Objective<RealT>> robjFD
-      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(obj,con,up,zp,lp,storage,1);
+      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(obj,con,up,zp,lp,storage,
+                                                         ROL::HessianApproximation::FiniteDifference);
     robj->update(*zp,ROL::UpdateType::Initial);
     robjFD->update(*zp,ROL::UpdateType::Initial);
     robj->hessVec(*hv,*vp,*zp,tol);
     nhess = con->getNumberHessianCalls();
     robjFD->hessVec(*dhv,*vp,*zp,tol);
     errorFlag += (con->getNumberHessianCalls() != nhess) ? 1 : 0;
-    // Passing true, as for the old finite-difference flag, gives the same result.
+    // The constructor with the finite-difference flag gives the same result.
     ROL::Ptr<ROL::Objective<RealT>> robjFDflag
       = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(obj,con,up,zp,lp,storage,true);
     robjFDflag->update(*zp,ROL::UpdateType::Initial);
@@ -677,30 +687,6 @@ int main(int argc, char *argv[]) {
     *outStream << "  Relative error                 = " << fderr << "\n";
     *outStream << "  Change with a boolean argument = " << hz->norm() << "\n";
     errorFlag += ((fderr > std::sqrt(tol)) ? 1 : 0) + ((hz->norm() != zero) ? 1 : 0);
-
-    /*************************************************************************/
-    /************* INVALID HESSIAN APPROXIMATION *****************************/
-    /*************************************************************************/
-    *outStream << "\nCheck that an invalid Hessian approximation throws\n";
-    int thrown = 0;
-    try {
-      ROL::Ptr<ROL::Objective<RealT>> robjBad
-        = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(obj,con,up,zp,lp,storage,4);
-    }
-    catch (std::invalid_argument& exc) {
-      *outStream << exc.what() << "\n";
-      thrown++;
-    };
-    ROL::Ptr<ROL::Reduced_Objective_SimOpt<RealT>> robjSet
-      = ROL::makePtr<ROL::Reduced_Objective_SimOpt<RealT>>(obj,con,up,zp,lp,storage,2);
-    try {
-      robjSet->setHessApprox(4);
-    }
-    catch (std::invalid_argument& exc) {
-      *outStream << exc.what() << "\n";
-      thrown++;
-    };
-    errorFlag += (thrown != 2) ? 1 : 0;
 
     /*************************************************************************/
     /************* CHANGE THE HESSIAN APPROXIMATION IN UPDATE ****************/

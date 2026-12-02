@@ -14,8 +14,19 @@
 #include "ROL_Constraint_SimOpt.hpp"
 #include "ROL_VectorController.hpp"
 #include "ROL_BatchManager.hpp"
+#include <cstdint>
 
 namespace ROL {
+
+/** \brief Hessian approximations for the reduced objective function.
+*/
+enum class HessianApproximation : std::uint8_t {
+  None = 0,         // Use the Hessian
+  FiniteDifference, // Finite differences of the gradient
+  GaussNewton,      // Drop the second derivatives of the constraint and
+                    // the mixed derivatives of the objective function
+  GaussNewtonMixed  // Drop the second derivatives of the constraint
+};
 
 template<typename Real>
 class Reduced_Objective_SimOpt : public Objective<Real> {
@@ -38,7 +49,7 @@ private:
   Ptr<Vector<Real>> dualcontrol_;
 
   const bool storage_;
-  unsigned hessApprox_;
+  HessianApproximation hessApprox_;
 
   unsigned nupda_, nvalu_, ngrad_, nhess_, nprec_;
   unsigned nstat_, nadjo_, nssen_, nasen_;
@@ -58,8 +69,7 @@ public:
       @param[in] control      is a pointer to a optimization space vector, \f$\mathcal{Z}\f$.
       @param[in] adjoint      is a pointer to a dual constraint space vector, \f$\mathcal{C}^*\f$.
       @param[in] storage      is a flag whether or not to store computed states and adjoints.
-      @param[in] hessApprox   is the Hessian approximation (0: none, 1: finite differences, 2: Gauss-Newton,
-                              3: Gauss-Newton without the mixed derivatives of the objective function).
+      @param[in] useFDhessVec is a flag whether or not to use a finite-difference Hessian approximation.
   */
   Reduced_Objective_SimOpt(
       const Ptr<Objective_SimOpt<Real>> &obj,
@@ -68,7 +78,21 @@ public:
       const Ptr<Vector<Real>> &control,
       const Ptr<Vector<Real>> &adjoint,
       const bool storage = true,
-      const unsigned hessApprox = 0);
+      const bool useFDhessVec = false);
+
+  /** \brief Constructor with a Hessian approximation.
+
+      The inputs are those of the constructor above, with the Hessian
+      approximation hessApprox in place of the flag useFDhessVec.
+  */
+  Reduced_Objective_SimOpt(
+      const Ptr<Objective_SimOpt<Real>> &obj,
+      const Ptr<Constraint_SimOpt<Real>> &con,
+      const Ptr<Vector<Real>> &state,
+      const Ptr<Vector<Real>> &control,
+      const Ptr<Vector<Real>> &adjoint,
+      const bool storage,
+      const HessianApproximation hessApprox);
 
   /** \brief Secondary, general constructor for use with dual optimization vector spaces
              where the user does not define the dual() method.
@@ -81,8 +105,7 @@ public:
       @param[in] dualstate    is a pointer to a dual state space vector, \f$\mathcal{U}^*\f$.
       @param[in] dualadjoint  is a pointer to a constraint space vector, \f$\mathcal{C}\f$.
       @param[in] storage      is a flag whether or not to store computed states and adjoints.
-      @param[in] hessApprox   is the Hessian approximation (0: none, 1: finite differences, 2: Gauss-Newton,
-                              3: Gauss-Newton without the mixed derivatives of the objective function).
+      @param[in] useFDhessVec is a flag whether or not to use a finite-difference Hessian approximation.
   */
   Reduced_Objective_SimOpt(
       const Ptr<Objective_SimOpt<Real>> &obj,
@@ -94,7 +117,24 @@ public:
       const Ptr<Vector<Real>> &dualcontrol,
       const Ptr<Vector<Real>> &dualadjoint,
       const bool storage = true,
-      const unsigned hessApprox = 0);
+      const bool useFDhessVec = false);
+
+  /** \brief Constructor with a Hessian approximation.
+
+      The inputs are those of the constructor above, with the Hessian
+      approximation hessApprox in place of the flag useFDhessVec.
+  */
+  Reduced_Objective_SimOpt(
+      const Ptr<Objective_SimOpt<Real>> &obj,
+      const Ptr<Constraint_SimOpt<Real>> &con,
+      const Ptr<Vector<Real>> &state,
+      const Ptr<Vector<Real>> &control,
+      const Ptr<Vector<Real>> &adjoint,
+      const Ptr<Vector<Real>> &dualstate,
+      const Ptr<Vector<Real>> &dualcontrol,
+      const Ptr<Vector<Real>> &dualadjoint,
+      const bool storage,
+      const HessianApproximation hessApprox);
 
   /** \brief Constructor.
 
@@ -105,8 +145,7 @@ public:
       @param[in] control      is a pointer to a optimization space vector, \f$\mathcal{Z}\f$.
       @param[in] adjoint      is a pointer to a dual constraint space vector, \f$\mathcal{C}^*\f$.
       @param[in] storage      is a flag whether or not to store computed states and adjoints.
-      @param[in] hessApprox   is the Hessian approximation (0: none, 1: finite differences, 2: Gauss-Newton,
-                              3: Gauss-Newton without the mixed derivatives of the objective function).
+      @param[in] useFDhessVec is a flag whether or not to use a finite-difference Hessian approximation.
   */
   Reduced_Objective_SimOpt(
       const Ptr<Objective_SimOpt<Real>> &obj,
@@ -116,7 +155,22 @@ public:
       const Ptr<Vector<Real>> &control,
       const Ptr<Vector<Real>> &adjoint,
       const bool storage = true,
-      const unsigned hessApprox = 0);
+      const bool useFDhessVec = false);
+
+  /** \brief Constructor with a Hessian approximation.
+
+      The inputs are those of the constructor above, with the Hessian
+      approximation hessApprox in place of the flag useFDhessVec.
+  */
+  Reduced_Objective_SimOpt(
+      const Ptr<Objective_SimOpt<Real>> &obj,
+      const Ptr<Constraint_SimOpt<Real>> &con,
+      const Ptr<VectorController<Real>> &stateStore,
+      const Ptr<Vector<Real>> &state,
+      const Ptr<Vector<Real>> &control,
+      const Ptr<Vector<Real>> &adjoint,
+      const bool storage,
+      const HessianApproximation hessApprox);
 
   /** \brief Secondary, general constructor for use with dual optimization vector spaces
              where the user does not define the dual() method.
@@ -130,8 +184,7 @@ public:
       @param[in] dualstate    is a pointer to a dual state space vector, \f$\mathcal{U}^*\f$.
       @param[in] dualadjoint  is a pointer to a constraint space vector, \f$\mathcal{C}\f$.
       @param[in] storage      is a flag whether or not to store computed states and adjoints.
-      @param[in] hessApprox   is the Hessian approximation (0: none, 1: finite differences, 2: Gauss-Newton,
-                              3: Gauss-Newton without the mixed derivatives of the objective function).
+      @param[in] useFDhessVec is a flag whether or not to use a finite-difference Hessian approximation.
   */
   Reduced_Objective_SimOpt(
       const Ptr<Objective_SimOpt<Real>> &obj,
@@ -144,7 +197,25 @@ public:
       const Ptr<Vector<Real>> &dualcontrol,
       const Ptr<Vector<Real>> &dualadjoint,
       const bool storage = true,
-      const unsigned hessApprox = 0);
+      const bool useFDhessVec = false);
+
+  /** \brief Constructor with a Hessian approximation.
+
+      The inputs are those of the constructor above, with the Hessian
+      approximation hessApprox in place of the flag useFDhessVec.
+  */
+  Reduced_Objective_SimOpt(
+      const Ptr<Objective_SimOpt<Real>> &obj,
+      const Ptr<Constraint_SimOpt<Real>> &con,
+      const Ptr<VectorController<Real>> &stateStore,
+      const Ptr<Vector<Real>> &state,
+      const Ptr<Vector<Real>> &control,
+      const Ptr<Vector<Real>> &adjoint,
+      const Ptr<Vector<Real>> &dualstate,
+      const Ptr<Vector<Real>> &dualcontrol,
+      const Ptr<Vector<Real>> &dualadjoint,
+      const bool storage,
+      const HessianApproximation hessApprox);
 
   /** \brief Update the SimOpt objective function and equality constraint.
   */
@@ -173,7 +244,7 @@ public:
 
   /** \brief Set the Hessian approximation used in hessVec.
   */
-  void setHessApprox( const unsigned hessApprox );
+  void setHessApprox( const HessianApproximation hessApprox );
 
   /** \brief Apply a reduced Hessian preconditioner.
   */
