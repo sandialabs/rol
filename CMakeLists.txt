@@ -29,10 +29,6 @@ if( STANDALONE_ROL )
     add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:${COMMON_WARNING_FLAGS}>")
   endif()
 
-  if(GCC_ADDITIONAL_WARNING_FLAGS)
-    add_compile_options("$<$<CXX_COMPILER_ID:GNU>:${GCC_ADDITIONAL_WARNING_FLAGS}>")
-  endif()
-
   include(GNUInstallDirs)
   include(CMakePackageConfigHelpers)
 
