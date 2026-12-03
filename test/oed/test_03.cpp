@@ -25,6 +25,10 @@
 #include "ROL_GlobalMPISession.hpp"
 
 #include <fstream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 #include <iostream>
 
 template<typename Real>
@@ -198,19 +202,33 @@ int main(int argc, char *argv[]) {
       const RealT inc = rn->computeIncrement(*wzero,i);
       if (best < 0 || inc > bestInc) { best = i; bestInc = inc; }
     }
-    auto w1 = factory->createDesignVector(); w1->zero();
-    (*ROL::staticPtrCast<ROL::ProbabilityVector<RealT>>(w1)->getVector())[best] = 1;
-    RealT bestBrute(-1e300); int bestBruteInd = -1;
+    // Brute force over single-experiment designs. The candidates are symmetric in x, so several
+    // can tie; compare values, and accept any maximizer.
+    std::vector<RealT> brute(nsamp);
+    RealT bestBrute(-1e300);
     for (int i = 0; i < nsamp; ++i) {
       auto wi = factory->createDesignVector(); wi->zero();
       (*ROL::staticPtrCast<ROL::ProbabilityVector<RealT>>(wi)->getVector())[i] = 1;
       rn->update(*wi);
-      const RealT v = -rn->value(*wi);
-      if (v > bestBrute) { bestBrute = v; bestBruteInd = i; }
+      brute[i] = -rn->value(*wi);
+      bestBrute = std::max(bestBrute, brute[i]);
     }
-    *outStream << "  greedy: " << nsel << " experiments selected; first by increment " << best
-               << ", by brute force " << bestBruteInd << "; selected in design: " << wd[best] << std::endl;
-    if (std::abs(nsel-4) > errtol || best != bestBruteInd || wd[best] != 1) errorFlag++;
+    rn->update(*wzero);
+    const RealT v0 = -rn->value(*wzero);
+    bool designHasMaximizer = false;
+    int numMaximizers = 0;
+    for (int i = 0; i < nsamp; ++i) {
+      if (bestBrute - brute[i] <= errtol*std::max(RealT(1),std::abs(bestBrute))) {
+        ++numMaximizers;
+        designHasMaximizer = designHasMaximizer || wd[i] == 1;
+      }
+    }
+    const RealT incErr = std::abs((v0 + bestInc) - bestBrute);
+    *outStream << "  greedy: " << nsel << " experiments selected; " << numMaximizers << " candidates maximize the"
+               << " first-step value; |value(0) + max increment - best value| = " << incErr
+               << "; design contains a maximizer: " << designHasMaximizer << std::endl;
+    if (std::abs(nsel-4) > errtol || incErr > errtol*std::max(RealT(1),std::abs(bestBrute)) ||
+        bestBrute - brute[best] > errtol*std::max(RealT(1),std::abs(bestBrute)) || !designHasMaximizer) errorFlag++;
 
     // 4. The constraint-based GreedyAlgorithmD overload (one model, observation, parameter, and
     //    moment operator per sample) gives the same design as the objective-based path above.
@@ -259,7 +277,30 @@ int main(int argc, char *argv[]) {
     *outStream << ", GreedyObjectiveD selects";
     for (int i = 0; i < nsamp; ++i) if (dd[i] == 1) *outStream << " " << i;
     *outStream << "; best log ratio per cost: " << bestPerCost << std::endl;
-    if (rd[bestPerCost] != 1) errorFlag++;
+    // The designs must differ. This check flips if GreedyObjectiveD adopts the log ratio too.
+    bool sameDesign = true;
+    for (int i = 0; i < nsamp; ++i) sameDesign = sameDesign && (rd[i] == dd[i]);
+    if (rd[bestPerCost] != 1 || sameDesign) errorFlag++;
+
+    // 6. Invalid inputs are rejected with std::invalid_argument.
+    {
+      using Obj = ROL::OED::GreedyObjective<RealT>;
+      auto add = ROL::makePtr<ROL::OED::GreedyObjectiveD<RealT>>(M1,false);
+      auto del = ROL::makePtr<ROL::OED::GreedyObjectiveD<RealT>>(M1,true);
+      const std::vector<std::pair<std::string,std::pair<std::vector<ROL::Ptr<Obj>>,std::vector<RealT>>>> bad{
+        {"no objectives",           {{},          {}}},
+        {"size mismatch",           {{add},       {0.5,0.5}}},
+        {"nonpositive weight",      {{add,add},   {1.0,0.0}}},
+        {"null objective",          {{add,ROL::nullPtr}, {0.5,0.5}}},
+        {"mixed addition/deletion", {{add,del},   {0.5,0.5}}}};
+      for (const auto& [what, input] : bad) {
+        bool threw = false;
+        try { ROL::OED::GreedyObjectiveRiskNeutral<RealT>(input.first,input.second); }
+        catch (const std::invalid_argument&) { threw = true; }
+        *outStream << "  rejects " << what << ": " << threw << std::endl;
+        if (!threw) errorFlag++;
+      }
+    }
   }
 
   catch (std::logic_error& err) {

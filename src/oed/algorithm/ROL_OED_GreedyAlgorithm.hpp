@@ -456,12 +456,7 @@ struct GreedyObjectiveRiskNeutral : public GreedyObjective<Real> {
 public:
   GreedyObjectiveRiskNeutral(const std::vector<Ptr<GreedyObjective<Real>>>& objs,
                              const std::vector<Real>& weights)
-    : GreedyObjective<Real>(checkedFirst(objs,weights)->cov,objs[0]->useDeletion),
-      objs_(objs), weights_(weights) {
-    for (const auto& obj : objs_)
-      ROL_TEST_FOR_EXCEPTION(obj->useDeletion!=objs_[0]->useDeletion,std::invalid_argument,
-        ">>> ROL::OED::GreedyObjectiveRiskNeutral: all objectives must use the same algorithm (addition or deletion)!");
-  }
+    : GreedyObjectiveRiskNeutral(checkedFirst(objs,weights),objs,weights) {}
   void update(const Vector<Real>& x, int iter=-1) override {
     for (const auto& obj : objs_) obj->update(x,iter);
   }
@@ -484,6 +479,16 @@ public:
 private:
   const std::vector<Ptr<GreedyObjective<Real>>> objs_;
   const std::vector<Real> weights_;
+
+  // The inputs are validated (checkedFirst) before the base class reads the first objective.
+  GreedyObjectiveRiskNeutral(const Ptr<GreedyObjective<Real>>& first,
+                             const std::vector<Ptr<GreedyObjective<Real>>>& objs,
+                             const std::vector<Real>& weights)
+    : GreedyObjective<Real>(first->cov,first->useDeletion), objs_(objs), weights_(weights) {
+    for (const auto& obj : objs_)
+      ROL_TEST_FOR_EXCEPTION(obj->useDeletion!=first->useDeletion,std::invalid_argument,
+        ">>> ROL::OED::GreedyObjectiveRiskNeutral: all objectives must use the same algorithm (addition or deletion)!");
+  }
 
   static const Ptr<GreedyObjective<Real>>& checkedFirst(const std::vector<Ptr<GreedyObjective<Real>>>& objs,
                                                          const std::vector<Real>& weights) {
