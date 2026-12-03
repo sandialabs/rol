@@ -10,7 +10,7 @@
         "ENABLE_EXAMPLES": true,
         "WARNINGS_AS_ERRORS": true,
         "COMMON_WARNING_FLAGS": "-Wall",
-        "GCC_ADDITIONAL_WARNING_FLAGS": "-Walloc-size;-Wcalloc-transposed-args;-Wcast-function-type;-Wclobbered;-Wdangling-reference;-Wdeprecated-copy"
+        "GCC_ADDITIONAL_WARNING_FLAGS": "-Wextra;-Wno-unused-parameter"
       }
     },
     {
