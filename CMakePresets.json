@@ -9,7 +9,7 @@
         "ENABLE_TESTS": true,
         "ENABLE_EXAMPLES": true,
         "WARNINGS_AS_ERRORS": true,
-        "COMMON_WARNING_FLAGS": "-Wall;-Wextra;-Wpedantic;-Wno-unused-parameter"
+        "COMMON_WARNING_FLAGS": "-Wall;-Wextra;-Wpedantic;-Wshadow;-Wno-unused-parameter"
       }
     },
     {
