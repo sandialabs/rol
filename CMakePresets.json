@@ -9,7 +9,8 @@
         "ENABLE_TESTS": true,
         "ENABLE_EXAMPLES": true,
         "WARNINGS_AS_ERRORS": true,
-        "COMMON_WARNING_FLAGS": "-Wall"
+        "COMMON_WARNING_FLAGS": "-Wall",
+        "GCC_ADDITIONAL_WARNING_FLAGS": "-Walloc-size;-Wcalloc-transposed-args;-Wcast-function-type;-Wclobbered;-Wdangling-reference;-Wdeprecated-copy"
       }
     },
     {
