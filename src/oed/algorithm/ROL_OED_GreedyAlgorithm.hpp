@@ -62,7 +62,8 @@ public:
   virtual Real computeIncrement(const Vector<Real>& x, unsigned ind) const = 0;
   // Magnitude of the change in value() from adding (or, with deletion, removing) experiment ind,
   // with the sign convention of computeIncrement. Unlike computeIncrement, it can be summed across
-  // objectives. The default suits criteria whose computeIncrement already is that change.
+  // objectives. The default suits criteria whose computeIncrement already is that change (A, C, E,
+  // and I); D overrides it.
   virtual Real computeValueIncrement(const Vector<Real>& x, unsigned ind) const {
     return computeIncrement(x,ind);
   }
@@ -445,6 +446,11 @@ private:
 // at a different theta), sharing the same candidate experiments:
 //   value(x) = sum_k w_k value_k(x).
 // For D-optimality this is the pseudo-Bayesian criterion -sum_k w_k log det M_k(x).
+// The increment is the change in value() (for D, the log of each determinant ratio), so the greedy
+// step ranks candidates by the gain in value() per unit cost. GreedyObjectiveD instead returns the
+// determinant ratio minus one; the two rank candidates the same for uniform costs, but with
+// nonuniform costs a single sample with weight 1 can select a different design than
+// GreedyObjectiveD.
 template<typename Real>
 struct GreedyObjectiveRiskNeutral : public GreedyObjective<Real> {
 public:

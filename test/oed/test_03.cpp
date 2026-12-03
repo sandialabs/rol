@@ -12,6 +12,8 @@
 */
 
 #include "ROL_StdObjective.hpp"
+#include "ROL_ConstraintFromObjective.hpp"
+#include "ROL_SingletonVector.hpp"
 #include "ROL_BatchManager.hpp"
 #include "ROL_UserInputGenerator.hpp"
 #include "ROL_Stream.hpp"
@@ -209,6 +211,55 @@ int main(int argc, char *argv[]) {
     *outStream << "  greedy: " << nsel << " experiments selected; first by increment " << best
                << ", by brute force " << bestBruteInd << "; selected in design: " << wd[best] << std::endl;
     if (std::abs(nsel-4) > errtol || best != bestBruteInd || wd[best] != 1) errorFlag++;
+
+    // 4. The constraint-based GreedyAlgorithmD overload (one model, observation, parameter, and
+    //    moment operator per sample) gives the same design as the objective-based path above.
+    // A scalar-output model as a constraint, the way the objective-based API wraps it.
+    ROL::Ptr<ROL::Constraint<RealT>> cmodel = ROL::makePtr<ROL::ConstraintFromObjective<RealT>>(model);
+    ROL::Ptr<ROL::Vector<RealT>> obs = ROL::makePtr<ROL::SingletonVector<RealT>>();
+    auto C1 = ROL::makePtr<ROL::OED::StdMomentOperator<RealT>>(type,ROL::nullPtr);
+    auto C2 = ROL::makePtr<ROL::OED::StdMomentOperator<RealT>>(type,ROL::makePtr<PolynomialNoise<RealT>>(3.0));
+    C1->setPerturbation(P);
+    C2->setPerturbation(P);
+    auto cdesign = ROL::OED::GreedyAlgorithmD<RealT,unsigned>(
+        std::vector<ROL::Ptr<ROL::Constraint<RealT>>>{cmodel,cmodel}, std::vector<ROL::Ptr<ROL::Vector<RealT>>>{obs,obs},
+        sampler, std::vector<ROL::Ptr<ROL::Vector<RealT>>>{theta,theta},
+        std::vector<ROL::Ptr<ROL::OED::MomentOperator<RealT>>>{C1,C2}, wts, cost, 4.0, list, ROL::nullPtr, *outStream);
+    auto cdiff = cdesign->clone(); cdiff->set(*cdesign); cdiff->axpy(-1,*design);
+    *outStream << "  constraint-based overload: design difference " << cdiff->norm() << std::endl;
+    if (cdiff->norm() > errtol) errorFlag++;
+
+    // 5. Nonuniform costs, one sample with weight 1: the greedy step ranks candidates by the log
+    //    determinant ratio per unit cost, which can differ from GreedyObjectiveD's (ratio - 1) per
+    //    unit cost (here GreedyObjectiveD selects a different design).
+    auto ncost = factory->createDesignVector();
+    {
+      auto& cd = *ROL::staticPtrCast<ROL::ProbabilityVector<RealT>>(ncost)->getVector();
+      for (int i = 0; i < nsamp; ++i)
+        cd[i] = 0.2 + 1.6*std::abs(static_cast<RealT>(2*i)/static_cast<RealT>(nsamp-1) - static_cast<RealT>(1));
+    }
+    const auto& cd = *ROL::staticPtrCast<ROL::ProbabilityVector<RealT>>(ncost)->getVector();
+    auto d2  = ROL::makePtr<ROL::OED::GreedyObjectiveD<RealT>>(M2,false);
+    auto rn2 = ROL::makePtr<ROL::OED::GreedyObjectiveRiskNeutral<RealT>>(
+        std::vector<ROL::Ptr<ROL::OED::GreedyObjective<RealT>>>{d2}, std::vector<RealT>{1});
+    auto rdesign = ROL::OED::GreedyAlgorithmRiskNeutral<RealT,unsigned>(
+        std::vector<ROL::Ptr<ROL::OED::GreedyObjective<RealT>>>{d2}, std::vector<RealT>{1}, ncost, 2.0, list,
+        ROL::nullPtr, *outStream);
+    auto ddesign = ROL::OED::GreedyAlgorithm<RealT,unsigned>(d2, ncost, 2.0, list, ROL::nullPtr, *outStream);
+    rn2->update(*wzero);
+    int bestPerCost = -1; RealT bestRatio(0);
+    for (int i = 0; i < nsamp; ++i) {
+      const RealT r = rn2->computeIncrement(*wzero,i) / cd[i];
+      if (bestPerCost < 0 || r > bestRatio) { bestPerCost = i; bestRatio = r; }
+    }
+    const auto& rd = *ROL::staticPtrCast<ROL::ProbabilityVector<RealT>>(rdesign)->getVector();
+    const auto& dd = *ROL::staticPtrCast<ROL::ProbabilityVector<RealT>>(ddesign)->getVector();
+    *outStream << "  nonuniform cost: risk-neutral selects";
+    for (int i = 0; i < nsamp; ++i) if (rd[i] == 1) *outStream << " " << i;
+    *outStream << ", GreedyObjectiveD selects";
+    for (int i = 0; i < nsamp; ++i) if (dd[i] == 1) *outStream << " " << i;
+    *outStream << "; best log ratio per cost: " << bestPerCost << std::endl;
+    if (rd[bestPerCost] != 1) errorFlag++;
   }
 
   catch (std::logic_error& err) {
