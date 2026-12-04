@@ -13,16 +13,145 @@
     1. Before the first pair, B is B0 and H0 is the inverse of B0.
     2. The inverse of B is not available.
     3. Inputs that are not positive are rejected.
+    4. With at least as many directions as pairs, B equals the SR1 recursion
+       started from B0 and applied to all pairs, also with default scaling.
+    5. The same holds with a weighted inner product.
+    6. More directions than pairs do not change B.
+    7. A pair with s'(y - Bs) = 0 is skipped.
 */
 
 #include "ROL_clSR1.hpp"
 #include "ROL_StdVector.hpp"
+#include "ROL_ScaledStdVector.hpp"
 #include "ROL_Stream.hpp"
 #include "ROL_GlobalMPISession.hpp"
 
 #include <iostream>
 
 typedef double RealT;
+
+// Entries of a vector.
+std::vector<RealT>& entries(ROL::Vector<RealT> &v) {
+  return *dynamic_cast<ROL::StdVector<RealT>&>(v).getVector();
+}
+
+// Gradient of f(x) = 1/2 x'Tx - 1/2 sum cos(x_i) with T tridiagonal, so that
+// the pairs do not come from a quadratic.
+void testGradient(std::vector<RealT> &g, const std::vector<RealT> &x) {
+  const RealT two(2), half(0.5), offDiag(0.3);
+  const int n = static_cast<int>(x.size());
+  for (int i = 0; i < n; ++i) {
+    g[i] = (two + static_cast<RealT>(i)/static_cast<RealT>(n))*x[i] + half*std::sin(x[i]);
+    if (i > 0) {
+      g[i] += offDiag*x[i-1];
+    }
+    if (i < n-1) {
+      g[i] += offDiag*x[i+1];
+    }
+  }
+}
+
+// Feed numPairs pairs to the secant object and keep a copy of them.  The
+// iterates are copies of primal and the gradients are copies of dual.
+void feedPairs(ROL::Secant<RealT> &secant, std::vector<std::vector<RealT>> &S,
+               std::vector<std::vector<RealT>> &Y, const ROL::Vector<RealT> &primal,
+               const ROL::Vector<RealT> &dual, const int numPairs) {
+  const RealT one(1), stepScale(0.5);
+  ROL::Ptr<ROL::Vector<RealT>> x = primal.clone(), xnew = primal.clone(), s = primal.clone();
+  ROL::Ptr<ROL::Vector<RealT>> g = dual.clone(),   gnew = dual.clone(),   y = dual.clone();
+  S.clear();
+  Y.clear();
+  std::srand(12345);
+  x->randomize(-one,one);
+  testGradient(entries(*g),entries(*x));
+  for (int k = 0; k < numPairs; ++k) {
+    s->randomize(-one,one);
+    s->scale(stepScale/static_cast<RealT>(k+1));
+    xnew->set(*x);
+    xnew->plus(*s);
+    testGradient(entries(*gnew),entries(*xnew));
+    secant.updateStorage(*xnew,*gnew,*g,*s,s->norm(),k+1);
+    y->set(*gnew);
+    y->axpy(-one,*g);
+    S.push_back(entries(*s));
+    Y.push_back(entries(*y));
+    x->set(*xnew);
+    g->set(*gnew);
+  }
+}
+
+// Dense SR1 recursion B <- B + w w'/(w's), w = y - B s, started from
+// gamma*diag(weight) and applied to the pairs first, ..., last.
+std::vector<RealT> denseSR1(const std::vector<std::vector<RealT>> &S,
+                            const std::vector<std::vector<RealT>> &Y,
+                            const int first, const int last, const RealT gamma,
+                            const std::vector<RealT> &weight) {
+  const int n = static_cast<int>(weight.size());
+  std::vector<RealT> B(n*n,static_cast<RealT>(0)), w(n);
+  for (int i = 0; i < n; ++i) {
+    B[i+i*n] = gamma*weight[i];
+  }
+  for (int k = first; k <= last; ++k) {
+    const std::vector<RealT> &s = S.at(k);
+    const std::vector<RealT> &y = Y.at(k);
+    RealT ws(0);
+    for (int i = 0; i < n; ++i) {
+      w[i] = y[i];
+      for (int j = 0; j < n; ++j) {
+        w[i] -= B[i+j*n]*s[j];
+      }
+      ws += w[i]*s[i];
+    }
+    for (int j = 0; j < n; ++j) {
+      for (int i = 0; i < n; ++i) {
+        B[i+j*n] += w[i]*w[j]/ws;
+      }
+    }
+  }
+  return B;
+}
+
+// Largest relative difference between B v and the dense matrix times v over
+// a few random v.
+RealT compareWithDense(const ROL::Secant<RealT> &secant, const std::vector<RealT> &Bdense,
+                       const ROL::Vector<RealT> &primal, const ROL::Vector<RealT> &dual) {
+  const RealT one(1);
+  const int numTrials(5), n(primal.dimension());
+  ROL::Ptr<ROL::Vector<RealT>> v = primal.clone(), Bv = dual.clone(), Bref = dual.clone();
+  RealT err(0);
+  for (int t = 0; t < numTrials; ++t) {
+    v->randomize(-one,one);
+    secant.applyB(*Bv,*v);
+    const std::vector<RealT> &vv = entries(*v);
+    std::vector<RealT> &br = entries(*Bref);
+    for (int i = 0; i < n; ++i) {
+      br[i] = static_cast<RealT>(0);
+      for (int j = 0; j < n; ++j) {
+        br[i] += Bdense[i+j*n]*vv[j];
+      }
+    }
+    const RealT normBref = Bref->norm();
+    Bref->axpy(-one,*Bv);
+    err = std::max(err,Bref->norm()/normBref);
+  }
+  return err;
+}
+
+// Scaling of B0, read from the operator itself.
+RealT scalingOfB0(const ROL::Secant<RealT> &secant, const ROL::Vector<RealT> &primal,
+                  const ROL::Vector<RealT> &dual) {
+  const RealT one(1);
+  ROL::Ptr<ROL::Vector<RealT>> e = primal.clone(), B0e = dual.clone();
+  e->zero();
+  entries(*e)[0] = one;
+  secant.applyB0(*B0e,*e);
+  return e->apply(*B0e)/e->dot(*e);
+}
+
+// Number of represented pairs.
+int numPairs(const ROL::Secant<RealT> &secant) {
+  return secant.get_state()->current+1;
+}
 
 int main(int argc, char *argv[]) {
 
@@ -44,8 +173,21 @@ int main(int argc, char *argv[]) {
   try {
     const RealT tol = std::sqrt(ROL::ROL_EPSILON<RealT>());
     const RealT zero(0), one(1), fixedScale(0.7);
-    const int n(30), fewDirections(5);
+    const int n(30), numFed(12), manyDirections(15), moreDirections(30), fewDirections(5);
+    std::vector<std::vector<RealT>> S, Y;
     std::srand(12345);
+
+    // Vectors with the Euclidean inner product
+    const std::vector<RealT> noWeight(n,one);
+    ROL::StdVector<RealT> x0(n), g0(n);
+
+    // Vectors with a weighted inner product
+    ROL::Ptr<std::vector<RealT>> weight = ROL::makePtr<std::vector<RealT>>(n);
+    for (int i = 0; i < n; ++i) {
+      (*weight)[i] = one + static_cast<RealT>(i)/static_cast<RealT>(n);
+    }
+    ROL::PrimalScaledStdVector<RealT> x0w(ROL::makePtr<std::vector<RealT>>(n),weight);
+    ROL::DualScaledStdVector<RealT>   g0w(ROL::makePtr<std::vector<RealT>>(n),weight);
 
     // 1.  Before the first pair, B is B0 and H0 is the inverse of B0.
     {
@@ -99,6 +241,73 @@ int main(int argc, char *argv[]) {
                  << ", scale 0: rejected " << rejectedScale << std::endl;
       errorFlag += (rejectedDirections ? 0 : 1);
       errorFlag += (rejectedScale ? 0 : 1);
+    }
+
+    // 4.  At least as many directions as pairs.
+    for (bool useDefaultScaling : {false, true}) {
+      ROL::clSR1<RealT> secant(manyDirections,useDefaultScaling,fixedScale);
+      feedPairs(secant,S,Y,x0,g0,numFed);
+      const RealT gamma = scalingOfB0(secant,x0,g0);
+      const std::vector<RealT> Bdense = denseSR1(S,Y,0,numFed-1,gamma,noWeight);
+      const RealT err = compareWithDense(secant,Bdense,x0,g0);
+      *outStream << "all pairs, " << manyDirections << " directions, default scaling " << useDefaultScaling
+                 << ": pairs " << numPairs(secant) << ", scaling " << gamma
+                 << ", error in B " << err << std::endl;
+      errorFlag += ((err < tol) ? 0 : 1);
+      errorFlag += ((numPairs(secant) == numFed) ? 0 : 1);
+    }
+
+    // 5.  The same with a weighted inner product.
+    for (bool useDefaultScaling : {false, true}) {
+      ROL::clSR1<RealT> secant(manyDirections,useDefaultScaling,fixedScale);
+      feedPairs(secant,S,Y,x0w,g0w,numFed);
+      const RealT gamma = scalingOfB0(secant,x0w,g0w);
+      const std::vector<RealT> Bdense = denseSR1(S,Y,0,numFed-1,gamma,*weight);
+      const RealT err = compareWithDense(secant,Bdense,x0w,g0w);
+      *outStream << "weighted inner product, default scaling " << useDefaultScaling
+                 << ": pairs " << numPairs(secant) << ", scaling " << gamma
+                 << ", error in B " << err << std::endl;
+      errorFlag += ((err < tol) ? 0 : 1);
+      errorFlag += ((numPairs(secant) == numFed) ? 0 : 1);
+    }
+
+    // 6.  More directions than pairs do not change B.
+    {
+      ROL::clSR1<RealT> secantA(manyDirections,false,fixedScale);
+      ROL::clSR1<RealT> secantB(moreDirections,false,fixedScale);
+      feedPairs(secantA,S,Y,x0,g0,numFed);
+      feedPairs(secantB,S,Y,x0,g0,numFed);
+      ROL::StdVector<RealT> v(n), Ba(n), Bb(n);
+      v.randomize(-one,one);
+      secantA.applyB(Ba,v);
+      secantB.applyB(Bb,v);
+      const RealT normBa = Ba.norm();
+      Ba.axpy(-one,Bb);
+      const RealT err = Ba.norm()/normBa;
+      *outStream << manyDirections << " and " << moreDirections << " directions: difference " << err << std::endl;
+      errorFlag += ((err < tol) ? 0 : 1);
+    }
+
+    // 7.  A pair with s'(y - Bs) = 0 is skipped.
+    {
+      ROL::clSR1<RealT> secant(fewDirections,false,fixedScale);
+      ROL::StdVector<RealT> x(n), s(n), g(n), gnew(n), v(n), Bv(n), B0v(n);
+      x.zero();
+      g.zero();
+      s.zero();
+      gnew.zero();
+      (*s.getVector())[0]    = one;
+      (*gnew.getVector())[0] = fixedScale;
+      (*gnew.getVector())[1] = one;
+      secant.updateStorage(x,gnew,g,s,s.norm(),1);
+      v.randomize(-one,one);
+      secant.applyB(Bv,v);
+      secant.applyB0(B0v,v);
+      Bv.axpy(-one,B0v);
+      *outStream << "pair with s'(y - Bs) = 0: pairs " << numPairs(secant)
+                 << ", change of B " << Bv.norm() << std::endl;
+      errorFlag += ((numPairs(secant) == 0) ? 0 : 1);
+      errorFlag += ((Bv.norm() == zero) ? 0 : 1);
     }
   }
   catch (std::logic_error& err) {
