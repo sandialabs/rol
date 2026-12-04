@@ -18,6 +18,8 @@
     5. The same holds with a weighted inner product.
     6. More directions than pairs do not change B.
     7. A pair with s'(y - Bs) = 0 is skipped.
+    8. A pair whose correction to B is too large is not used.
+    9. An eigenvalue of the middle matrix below the cutoff is not used.
 */
 
 #include "ROL_clSR1.hpp"
@@ -308,6 +310,63 @@ int main(int argc, char *argv[]) {
                  << ", change of B " << Bv.norm() << std::endl;
       errorFlag += ((numPairs(secant) == 0) ? 0 : 1);
       errorFlag += ((Bv.norm() == zero) ? 0 : 1);
+    }
+
+    // 8.  A pair whose correction to B is too large is not used.  Here
+    //     y - B0 s has the norm 100 and the cosine 1e-7 with s, so that the
+    //     SR1 correction has the norm 1e9.
+    {
+      const RealT largeNorm(100), smallCosine(1e-7);
+      ROL::clSR1<RealT> secant(fewDirections,false,fixedScale);
+      ROL::StdVector<RealT> x(n), s(n), g(n), gnew(n), v(n), Bv(n), B0v(n);
+      x.zero();
+      g.zero();
+      s.zero();
+      gnew.zero();
+      (*s.getVector())[0]    = one;
+      (*gnew.getVector())[0] = fixedScale + largeNorm*smallCosine;
+      (*gnew.getVector())[1] = largeNorm;
+      secant.updateStorage(x,gnew,g,s,s.norm(),1);
+      v.randomize(-one,one);
+      secant.applyB(Bv,v);
+      secant.applyB0(B0v,v);
+      Bv.axpy(-one,B0v);
+      *outStream << "pair with a correction of norm 1e9: pairs " << numPairs(secant)
+                 << ", change of B " << Bv.norm() << std::endl;
+      errorFlag += ((numPairs(secant) == 1) ? 0 : 1);
+      errorFlag += ((Bv.norm() == zero) ? 0 : 1);
+    }
+
+    // 9.  An eigenvalue of the middle matrix below the cutoff is not used.
+    //     The middle matrix of the two pairs is diag(1e6, 1e-7).
+    {
+      const RealT stiff(1e6), slight(1e-7);
+      ROL::clSR1<RealT> secant(fewDirections,false,fixedScale);
+      ROL::StdVector<RealT> x(n), s(n), g(n), gnew(n), Bs(n), B0s(n);
+      x.zero();
+      g.zero();
+      s.zero();
+      gnew.zero();
+      (*s.getVector())[0]    = one;
+      (*gnew.getVector())[0] = fixedScale + stiff;
+      secant.updateStorage(x,gnew,g,s,s.norm(),1);
+      secant.applyB(Bs,s);
+      Bs.axpy(-one,gnew);
+      const RealT errFirst = Bs.norm()/gnew.norm();
+      s.zero();
+      gnew.zero();
+      (*s.getVector())[1]    = one;
+      (*gnew.getVector())[1] = fixedScale + slight;
+      secant.updateStorage(x,gnew,g,s,s.norm(),2);
+      secant.applyB(Bs,s);
+      secant.applyB0(B0s,s);
+      Bs.axpy(-one,B0s);
+      *outStream << "eigenvalues 1e6 and 1e-7: pairs " << numPairs(secant)
+                 << ", error in B s for the first pair " << errFirst
+                 << ", change of B s for the second pair " << Bs.norm() << std::endl;
+      errorFlag += ((numPairs(secant) == 2) ? 0 : 1);
+      errorFlag += ((errFirst < tol) ? 0 : 1);
+      errorFlag += ((Bs.norm() == zero) ? 0 : 1);
     }
   }
   catch (std::logic_error& err) {

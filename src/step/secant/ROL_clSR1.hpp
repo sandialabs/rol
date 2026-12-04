@@ -32,6 +32,9 @@
     \f]
     where \f$S^\top Y = L + D + U\f$ is the splitting into strictly lower,
     diagonal and strictly upper parts and \f$B_0\f$ is the scaled Riesz map.
+    The inverse of \f$M\f$ is applied with its eigenvalues.  An eigenvalue
+    is not used if it is small against the largest one, or if its correction
+    to \f$B\f$ is too large.
 */
 
 #include "ROL_Secant.hpp"
@@ -44,6 +47,9 @@ namespace ROL {
 template<class Real>
 class clSR1 : public Secant<Real> {
 private:
+
+  const Real tolMid_;   // relative eigenvalue cutoff of the middle matrix
+  const Real capB_;     // bound on the correction of one eigenvalue to B
 
   bool isInitialized_;
   int  numEig_;
@@ -72,8 +78,8 @@ private:
         USUY[i+k*rankS] = S_.basisVector(i).apply(Y_.basisVector(k));
       }
     }
-    // SY = S'*Y and SS = S'*S from the coefficients
-    std::vector<Real> USY(rankS*p), SY(p*p), SS(p*p);
+    // SY = S'*Y, SS = S'*S and YY = Y'*Y from the coefficients
+    std::vector<Real> USY(rankS*p), SY(p*p), SS(p*p), YY(p*p);
     for (int j = 0; j < p; ++j) {
       for (int i = 0; i < rankS; ++i) {
         Real sum(0);
@@ -85,21 +91,27 @@ private:
     }
     for (int j = 0; j < p; ++j) {
       for (int i = 0; i < p; ++i) {
-        Real sy(0), ss(0);
+        Real sy(0), ss(0), yy(0);
         for (int k = 0; k < rankS; ++k) {
           sy += S_.coefficient(k,i)*USY[k+j*rankS];
           ss += S_.coefficient(k,i)*S_.coefficient(k,j);
         }
+        for (int k = 0; k < rankY; ++k) {
+          yy += Y_.coefficient(k,i)*Y_.coefficient(k,j);
+        }
         SY[i+j*p] = sy;
         SS[i+j*p] = ss;
+        YY[i+j*p] = yy;
       }
     }
-    // Mmid = D + L + L' - S'*B0*S
-    std::vector<Real> Mmid(p*p);
+    // Mmid = D + L + L' - S'*B0*S and G = Phi'*Phi with Phi = Y - B0*S
+    std::vector<Real> Mmid(p*p), G(p*p);
     for (int j = 0; j < p; ++j) {
       for (int i = 0; i < p; ++i) {
         const Real lower = (i >= j ? SY[i+j*p] : SY[j+i*p]);
         Mmid[i+j*p] = lower - Bscaling_*SS[i+j*p];
+        G[i+j*p]    = YY[i+j*p] - Bscaling_*(SY[i+j*p]+SY[j+i*p])
+                    + Bscaling_*Bscaling_*SS[i+j*p];
       }
     }
     // Compute eigenvalues and eigenvectors of Mmid
@@ -114,12 +126,26 @@ private:
     LWORK = static_cast<int>(WORK[0]);
     WORK.resize(LWORK);
     lapack_.SYEV(JOBZ,UPLO,N,&Mmid[0],LDA,&W[0],&WORK[0],LWORK,&INFO);
-    // Keep the eigenpairs
+    // Keep the eigenvalues above the cutoff whose correction to B is bounded
+    Real Wmax(0);
+    for (int j = 0; j < p; ++j) {
+      Wmax = std::max(Wmax,std::abs(W[j]));
+    }
     Vmid_.clear();
     Emid_.clear();
     for (int j = 0; j < p && INFO == 0; ++j) {
-      Emid_.push_back(W[j]);
-      Vmid_.insert(Vmid_.end(),Mmid.begin()+j*p,Mmid.begin()+(j+1)*p);
+      if (std::abs(W[j]) > tolMid_*Wmax) {
+        Real cj(0);
+        for (int k = 0; k < p; ++k) {
+          for (int i = 0; i < p; ++i) {
+            cj += Mmid[i+j*p]*G[i+k*p]*Mmid[k+j*p];
+          }
+        }
+        if (cj <= capB_*std::abs(W[j])) {
+          Emid_.push_back(W[j]);
+          Vmid_.insert(Vmid_.end(),Mmid.begin()+j*p,Mmid.begin()+(j+1)*p);
+        }
+      }
     }
     numEig_ = static_cast<int>(Emid_.size());
   }
@@ -140,6 +166,7 @@ public:
   clSR1(int M, bool useDefaultScaling = true, Real Bscaling = Real(1),
         ESecantMode mode = SECANTMODE_FORWARD)
     : Secant<Real>(M,useDefaultScaling,Bscaling,mode),
+      tolMid_(static_cast<Real>(1e-12)), capB_(static_cast<Real>(1e8)),
       isInitialized_(false), numEig_(0), S_(M), Y_(M) {
     ROL_TEST_FOR_EXCEPTION(!(Bscaling > static_cast<Real>(0)), std::invalid_argument,
       ">>> ERROR (ROL::clSR1): Initial Hessian scale must be positive!");
@@ -232,7 +259,7 @@ public:
         }
         t[j] = CYv - Bscaling_*CSv;
       }
-      // w = Mmid^{-1}*t from the eigenpairs
+      // w = Mmid^{-1}*t with the kept eigenvalues
       for (int k = 0; k < numEig_; ++k) {
         Real sum(0);
         for (int j = 0; j < p; ++j) {
