@@ -96,6 +96,8 @@ ROL Parameter List Hierarchy
             - Limited-Memory BFGS
             - Limited-Memory DFP
             - Limited-Memory SR1
+            - Compressed Limited-Memory SR1
+                - Maximum Represented Pairs (int)
             - Barzilai-Borwein
                 - Barzilai-Borwein Type (int)
             - User-Defined

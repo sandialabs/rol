@@ -19,6 +19,7 @@
 #include "ROL_lBFGS.hpp"
 #include "ROL_lDFP.hpp"
 #include "ROL_lSR1.hpp"
+#include "ROL_clSR1.hpp"
 #include "ROL_BarzilaiBorwein.hpp"
 
 namespace ROL {
@@ -28,6 +29,7 @@ namespace ROL {
       case SECANT_LBFGS:           return ROL::makePtr<lBFGS<Real>>(L);
       case SECANT_LDFP:            return ROL::makePtr<lDFP<Real>>(L);
       case SECANT_LSR1:            return ROL::makePtr<lSR1<Real>>(L);
+      case SECANT_CLSR1:           return ROL::makePtr<clSR1<Real>>(L);
       case SECANT_BARZILAIBORWEIN: return ROL::makePtr<BarzilaiBorwein<Real>>(BBtype);
       default:                     return ROL::nullPtr; 
     }
@@ -41,10 +43,12 @@ namespace ROL {
     int BB   = parlist.sublist("General").sublist("Secant").get("Barzilai-Borwein",1);
     bool uds = parlist.sublist("General").sublist("Secant").get("Use Default Scaling",true);
     Real s   = parlist.sublist("General").sublist("Secant").get("Initial Hessian Scale",1.0);
+    int P    = parlist.sublist("General").sublist("Secant").get("Maximum Represented Pairs",0);
     switch (esec) {
       case SECANT_LBFGS:           return ROL::makePtr<lBFGS<Real>>(L,uds,s);
       case SECANT_LDFP:            return ROL::makePtr<lDFP<Real>>(L,uds,s);
       case SECANT_LSR1:            return ROL::makePtr<lSR1<Real>>(L,uds,s,mode);
+      case SECANT_CLSR1:           return ROL::makePtr<clSR1<Real>>(L,uds,s,mode,P);
       case SECANT_BARZILAIBORWEIN: return ROL::makePtr<BarzilaiBorwein<Real>>(BB);
       default:                     return ROL::nullPtr;
     }

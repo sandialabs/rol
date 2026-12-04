@@ -27,9 +27,12 @@
    12. If the oldest pair is removed and the middle matrix of the remaining
        pair is singular, B is B0.
    13. Fewer represented pairs than directions are rejected.
+   14. The trust-region algorithm runs with the new secant type.
 */
 
-#include "ROL_clSR1.hpp"
+#include "ROL_SecantFactory.hpp"
+#include "ROL_TypeU_TrustRegionAlgorithm.hpp"
+#include "ROL_Zakharov.hpp"
 #include "ROL_StdVector.hpp"
 #include "ROL_ScaledStdVector.hpp"
 #include "ROL_Stream.hpp"
@@ -447,6 +450,34 @@ int main(int argc, char *argv[]) {
       *outStream << fewDirections-1 << " pairs for " << fewDirections << " directions: rejected "
                  << rejected << std::endl;
       errorFlag += (rejected ? 0 : 1);
+    }
+
+    // 14.  Trust-region algorithm with the new secant type.
+    {
+      const int dim(10), maxStorage(3), maxIter(100);
+      const RealT gtol(1e-8);
+      ROL::ParameterList parlist;
+      parlist.sublist("Status Test").set("Gradient Tolerance",gtol);
+      parlist.sublist("Status Test").set("Iteration Limit",maxIter);
+      parlist.sublist("Step").sublist("Trust Region").set("Subproblem Solver","Truncated CG");
+      parlist.sublist("General").sublist("Secant").set("Type","Compressed Limited-Memory SR1");
+      parlist.sublist("General").sublist("Secant").set("Use as Hessian",true);
+      parlist.sublist("General").sublist("Secant").set("Maximum Storage",maxStorage);
+
+      ROL::Ptr<ROL::StdVector<RealT>> k = ROL::makePtr<ROL::StdVector<RealT>>(dim);
+      for (int i = 0; i < dim; ++i) {
+        (*k->getVector())[i] = static_cast<RealT>(i+1);
+      }
+      ROL::ZOO::Objective_Zakharov<RealT> obj(k);
+      ROL::StdVector<RealT> x(dim);
+      x.setScalar(one);
+
+      ROL::TypeU::TrustRegionAlgorithm<RealT> algo(parlist);
+      algo.run(x,obj,*outStream);
+      const RealT gnorm = algo.getState()->gnorm;
+      *outStream << "trust region: iterations " << algo.getState()->iter
+                 << ", gradient norm " << gnorm << std::endl;
+      errorFlag += ((gnorm <= gtol) ? 0 : 1);
     }
   }
   catch (std::logic_error& err) {
