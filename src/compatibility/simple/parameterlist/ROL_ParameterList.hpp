@@ -80,11 +80,18 @@ public:
 
   const std::map<key_type,value_type>& get_values() const { return values_; }
 
+  friend void swap(PList& first, PList& second) {
+    std::swap(first.values_, second.values_);
+  }
 private:
   std::map<key_type,value_type> values_;
 
 }; // class detail::PList
 
+template<typename T>
+void swapPList(detail::PList<T>& first, detail::PList<T>& second) {
+  swap(first, second);
+}
 
 
 template<typename...ValueTypes>
@@ -190,8 +197,27 @@ public:
     }
   }
 
-  //ParameterList& sublist( key_type key,
-  //                        bool     mustAlreadyExist=false );
+  friend void swap(ParameterList& first, ParameterList& second) {
+    detail::swapPList<bool>(first, second);
+    detail::swapPList<int>(first, second);
+    detail::swapPList<double>(first, second);
+    detail::swapPList<std::string>(first, second);
+    detail::swapPList<std::vector<int>>(first, second);
+    detail::swapPList<std::vector<double>>(first, second);
+    detail::swapPList<std::vector<std::string>>(first, second);
+
+    std::swap(first.level_, second.level_);
+    std::swap(first.sublists_, second.sublists_);
+  }
+
+  ParameterList& operator=( ParameterList rhs ) {
+    swap(*this, rhs);
+    return *this;
+  }
+
+  ParameterList( ParameterList&& other ) : ParameterList() {
+    swap(*this, other);
+  }
 
   ParameterList& sublist( std::string key, 
                           bool                    mustAlreadyExist=false ) {
@@ -201,17 +227,6 @@ public:
     
     return *(sublists_.at(key));
   }
-//  template<typename value_type>
-//  inline value_type get( key_type key ) {
-//    static_assert( is_valid_type_v<value_type>, "" );
-//    return PList<value_type>::get( key );
-//  }
-//
-//  template<typename value_type>
-//  inline value_type get( key_type key, value_type default_value ) {
-//    static_assert( is_valid_type_v<value_type>, "" );
-//    return PList<value_type>::get( key,default_value );
-//  }
 
   inline bool isSublist( key_type key ) {
     return sublists_.find(key) != sublists_.end();
