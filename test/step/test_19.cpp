@@ -13,10 +13,14 @@
     1. The vectors are reproduced by U*C and U is orthonormal.
     2. A vector in the span of U and a zero vector do not add a direction.
     3. A maximum rank that is not positive is rejected.
+    4. One vector more than the maximum rank: the error of U*C is the
+       smallest singular value of the matrix of the vectors.
+    5. After many truncations U is still orthonormal.
 */
 
 #include "ROL_CompressedHistory.hpp"
 #include "ROL_StdVector.hpp"
+#include "ROL_LAPACK.hpp"
 #include "ROL_Stream.hpp"
 #include "ROL_GlobalMPISession.hpp"
 
@@ -68,6 +72,29 @@ void appendRandomVectors(ROL::CompressedHistory<RealT> &history,
   }
 }
 
+// Smallest singular value of the matrix with the columns A[0], A[1], ...,
+// from the eigenvalues of A'*A.
+RealT smallestSingularValue(const std::vector<ROL::Ptr<ROL::Vector<RealT>>> &A) {
+  ROL::LAPACK<int,RealT> lapack;
+  char JOBZ  = 'N';
+  char UPLO  = 'U';
+  int  N     = static_cast<int>(A.size());
+  int  LDA   = N;
+  std::vector<RealT> AtA(N*N), W(N), WORK(1);
+  int  LWORK = -1;
+  int  INFO;
+  for (int j = 0; j < N; ++j) {
+    for (int i = 0; i < N; ++i) {
+      AtA[i+j*N] = A[i]->dot(*A[j]);
+    }
+  }
+  lapack.SYEV(JOBZ,UPLO,N,&AtA[0],LDA,&W[0],&WORK[0],LWORK,&INFO);
+  LWORK = static_cast<int>(WORK[0]);
+  WORK.resize(LWORK);
+  lapack.SYEV(JOBZ,UPLO,N,&AtA[0],LDA,&W[0],&WORK[0],LWORK,&INFO);
+  return std::sqrt(W[0]);
+}
+
 int main(int argc, char *argv[]) {
 
   ROL::GlobalMPISession mpiSession(&argc, &argv);
@@ -88,7 +115,7 @@ int main(int argc, char *argv[]) {
   try {
     const RealT tol = std::sqrt(ROL::ROL_EPSILON<RealT>());
     const RealT half(0.5);
-    const int n(30), maxRank(8), numVectors(6);
+    const int n(30), maxRank(8), numVectors(6), manyVectors(24);
     std::srand(12345);
 
     // 1.  The vectors are reproduced and U is orthonormal.
@@ -139,6 +166,32 @@ int main(int argc, char *argv[]) {
       }
       *outStream << "maximum rank 0: rejected " << rejected << std::endl;
       errorFlag += (rejected ? 0 : 1);
+    }
+
+    // 4.  One vector more than the maximum rank.
+    {
+      ROL::CompressedHistory<RealT> history(maxRank);
+      std::vector<ROL::Ptr<ROL::Vector<RealT>>> A;
+      appendRandomVectors(history,A,n,maxRank+1);
+      const RealT errA   = reconstructionError(history,A);
+      const RealT sigma  = smallestSingularValue(A);
+      *outStream << maxRank+1 << " vectors: rank " << history.rank() << ", error in U*C " << errA
+                 << ", smallest singular value " << sigma << std::endl;
+      errorFlag += ((std::abs(errA-sigma) < tol*sigma) ? 0 : 1);
+      errorFlag += ((history.rank() == maxRank) ? 0 : 1);
+    }
+
+    // 5.  After many truncations U is still orthonormal.
+    {
+      ROL::CompressedHistory<RealT> history(maxRank);
+      std::vector<ROL::Ptr<ROL::Vector<RealT>>> A;
+      appendRandomVectors(history,A,n,manyVectors);
+      const RealT errU = orthogonalityError(history);
+      *outStream << manyVectors << " vectors: rank " << history.rank()
+                 << ", vectors " << history.numColumns() << ", error in U'*U " << errU << std::endl;
+      errorFlag += ((errU < tol) ? 0 : 1);
+      errorFlag += ((history.rank() == maxRank) ? 0 : 1);
+      errorFlag += ((history.numColumns() == manyVectors) ? 0 : 1);
     }
   }
   catch (std::logic_error& err) {
