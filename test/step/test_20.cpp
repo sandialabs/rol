@@ -20,6 +20,13 @@
     7. A pair with s'(y - Bs) = 0 is skipped.
     8. A pair whose correction to B is too large is not used.
     9. An eigenvalue of the middle matrix below the cutoff is not used.
+   10. With as many represented pairs as directions, B equals the SR1
+       recursion applied to the most recent pairs, also with default scaling.
+   11. With fewer directions than represented pairs, B stays symmetric and
+       the number of represented pairs is bounded.
+   12. If the oldest pair is removed and the middle matrix of the remaining
+       pair is singular, B is B0.
+   13. Fewer represented pairs than directions are rejected.
 */
 
 #include "ROL_clSR1.hpp"
@@ -176,6 +183,7 @@ int main(int argc, char *argv[]) {
     const RealT tol = std::sqrt(ROL::ROL_EPSILON<RealT>());
     const RealT zero(0), one(1), fixedScale(0.7);
     const int n(30), numFed(12), manyDirections(15), moreDirections(30), fewDirections(5);
+    const int veryFewDirections(4);
     std::vector<std::vector<RealT>> S, Y;
     std::srand(12345);
 
@@ -367,6 +375,78 @@ int main(int argc, char *argv[]) {
       errorFlag += ((numPairs(secant) == 2) ? 0 : 1);
       errorFlag += ((errFirst < tol) ? 0 : 1);
       errorFlag += ((Bs.norm() == zero) ? 0 : 1);
+    }
+
+    // 10.  As many represented pairs as directions.
+    for (bool useDefaultScaling : {false, true}) {
+      ROL::clSR1<RealT> secant(fewDirections,useDefaultScaling,fixedScale,ROL::SECANTMODE_FORWARD,fewDirections);
+      feedPairs(secant,S,Y,x0,g0,numFed);
+      const RealT gamma = scalingOfB0(secant,x0,g0);
+      const std::vector<RealT> Bdense = denseSR1(S,Y,numFed-fewDirections,numFed-1,gamma,noWeight);
+      const RealT err = compareWithDense(secant,Bdense,x0,g0);
+      *outStream << "last " << fewDirections << " pairs, default scaling " << useDefaultScaling
+                 << ": pairs " << numPairs(secant) << ", scaling " << gamma
+                 << ", error in B " << err << std::endl;
+      errorFlag += ((err < tol) ? 0 : 1);
+      errorFlag += ((numPairs(secant) == fewDirections) ? 0 : 1);
+    }
+
+    // 11.  Fewer directions than represented pairs.
+    {
+      ROL::clSR1<RealT> secant(veryFewDirections,false,fixedScale);
+      feedPairs(secant,S,Y,x0,g0,numFed);
+      ROL::StdVector<RealT> v(n), w(n), Bv(n), Bw(n);
+      v.randomize(-one,one);
+      w.randomize(-one,one);
+      secant.applyB(Bv,v);
+      secant.applyB(Bw,w);
+      const RealT err = std::abs(Bv.apply(w)-Bw.apply(v))/(Bv.norm()*w.norm());
+      const int maxPairs = 2*veryFewDirections+1;
+      *outStream << veryFewDirections << " directions: pairs " << numPairs(secant)
+                 << ", symmetry error " << err << std::endl;
+      errorFlag += ((err < tol) ? 0 : 1);
+      errorFlag += ((numPairs(secant) == maxPairs) ? 0 : 1);
+    }
+
+    // 12.  The oldest pair is removed and the middle matrix of the remaining
+    //      pair is singular.  The second pair is accepted, since
+    //      s'(y - Bs) = -1 with the first pair in B, but s'(y - B0 s) = 0.
+    {
+      const int oneDirection(1), onePair(1);
+      ROL::clSR1<RealT> secant(oneDirection,false,fixedScale,ROL::SECANTMODE_FORWARD,onePair);
+      ROL::StdVector<RealT> x(n), s(n), g(n), gnew(n), v(n), Bv(n), B0v(n);
+      x.zero();
+      g.zero();
+      s.zero();
+      gnew.zero();
+      (*s.getVector())[0]    = one;
+      (*gnew.getVector())[0] = fixedScale + one;
+      secant.updateStorage(x,gnew,g,s,s.norm(),1);
+      (*gnew.getVector())[0] = fixedScale;
+      (*gnew.getVector())[1] = one;
+      secant.updateStorage(x,gnew,g,s,s.norm(),2);
+      v.randomize(-one,one);
+      secant.applyB(Bv,v);
+      secant.applyB0(B0v,v);
+      Bv.axpy(-one,B0v);
+      *outStream << "singular middle matrix after a removal: pairs " << numPairs(secant)
+                 << ", change of B " << Bv.norm() << std::endl;
+      errorFlag += ((numPairs(secant) == onePair) ? 0 : 1);
+      errorFlag += ((Bv.norm() == zero) ? 0 : 1);
+    }
+
+    // 13.  Fewer represented pairs than directions are rejected.
+    {
+      bool rejected = false;
+      try {
+        ROL::clSR1<RealT> secant(fewDirections,false,fixedScale,ROL::SECANTMODE_FORWARD,fewDirections-1);
+      }
+      catch (std::invalid_argument &err) {
+        rejected = true;
+      }
+      *outStream << fewDirections-1 << " pairs for " << fewDirections << " directions: rejected "
+                 << rejected << std::endl;
+      errorFlag += (rejected ? 0 : 1);
     }
   }
   catch (std::logic_error& err) {

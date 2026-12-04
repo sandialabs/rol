@@ -21,6 +21,8 @@
       S \approx U_S C_S, \qquad Y \approx U_Y C_Y,
     \f]
     with at most \f$d\f$ orthonormal vectors in \f$U_S\f$ and in \f$U_Y\f$.
+    At most maxPairs pairs are represented, and the oldest one is deleted
+    before a new one is appended.
 
     The operator is the compact SR1 representation of R. H. Byrd, J. Nocedal
     and R. B. Schnabel, Representations of quasi-Newton matrices and their use
@@ -48,6 +50,7 @@ template<class Real>
 class clSR1 : public Secant<Real> {
 private:
 
+  const int  maxPairs_; // number of represented pairs
   const Real tolMid_;   // relative eigenvalue cutoff of the middle matrix
   const Real capB_;     // bound on the correction of one eigenvalue to B
 
@@ -160,14 +163,20 @@ public:
                                    whenever this number is positive.
       @param[in] Bscaling          is the scaling of \f$B_0\f$ otherwise.
       @param[in] mode              is not used, only \f$B\f$ is available.
+      @param[in] maxPairs          is the number of represented pairs; zero
+                                   selects \f$2M+1\f$.
 
-      @pre @a M and @a Bscaling are positive.
+      @pre @a M and @a Bscaling are positive, and @a maxPairs is zero or at
+           least @a M.
   */
   clSR1(int M, bool useDefaultScaling = true, Real Bscaling = Real(1),
-        ESecantMode mode = SECANTMODE_FORWARD)
+        ESecantMode mode = SECANTMODE_FORWARD, int maxPairs = 0)
     : Secant<Real>(M,useDefaultScaling,Bscaling,mode),
+      maxPairs_(maxPairs > 0 ? maxPairs : 2*M+1),
       tolMid_(static_cast<Real>(1e-12)), capB_(static_cast<Real>(1e8)),
       isInitialized_(false), numEig_(0), S_(M), Y_(M) {
+    ROL_TEST_FOR_EXCEPTION(maxPairs_ < M, std::invalid_argument,
+      ">>> ERROR (ROL::clSR1): Fewer represented pairs than directions!");
     ROL_TEST_FOR_EXCEPTION(!(Bscaling > static_cast<Real>(0)), std::invalid_argument,
       ">>> ERROR (ROL::clSR1): Initial Hessian scale must be positive!");
     if (useDefaultScaling_) Bscaling_ = static_cast<Real>(1);
@@ -201,6 +210,11 @@ public:
     const Real dotF = s.apply(*Bs_);
     const Real tolF = tol*snorm*Bs_->norm();
     if (std::abs(dotF) > tolF) {
+      // Drop the oldest pair if the storage is full
+      if (S_.numColumns() == maxPairs_) {
+        S_.removeOldest();
+        Y_.removeOldest();
+      }
       // Append the normalized pair
       sbar_->set(s);
       sbar_->scale(one/snorm);
