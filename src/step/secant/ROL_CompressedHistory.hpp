@@ -23,6 +23,8 @@
     \f$U\f$ then holds maxRank+1 vectors, the direction of the smallest
     singular value of \f$C\f$ is removed.  As long as no direction with a
     nonzero singular value has been removed, \f$UC\f$ equals \f$A\f$.
+    The oldest vector can be removed from the history.  Its directions stay
+    in \f$U\f$.
 
     Only inner products and linear combinations of vectors are used.
 */
@@ -154,6 +156,14 @@ public:
     numColumns_++;
     if (rank_ > maxRank_) {
       truncate();
+    }
+  }
+
+  // Remove the oldest vector from the history
+  void removeOldest() {
+    if (numColumns_ > 0) {
+      C_.erase(C_.begin(),C_.begin()+nrow_);
+      numColumns_--;
     }
   }
 

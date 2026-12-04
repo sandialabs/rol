@@ -16,6 +16,7 @@
     4. One vector more than the maximum rank: the error of U*C is the
        smallest singular value of the matrix of the vectors.
     5. After many truncations U is still orthonormal.
+    6. After the oldest vector is removed, the other vectors are reproduced.
 */
 
 #include "ROL_CompressedHistory.hpp"
@@ -192,6 +193,24 @@ int main(int argc, char *argv[]) {
       errorFlag += ((errU < tol) ? 0 : 1);
       errorFlag += ((history.rank() == maxRank) ? 0 : 1);
       errorFlag += ((history.numColumns() == manyVectors) ? 0 : 1);
+    }
+
+    // 6.  The oldest vector is removed.
+    {
+      ROL::CompressedHistory<RealT> history(maxRank);
+      std::vector<ROL::Ptr<ROL::Vector<RealT>>> A;
+      appendRandomVectors(history,A,n,numVectors);
+      history.removeOldest();
+      const RealT errA = reconstructionError(history,A,1);
+      *outStream << "oldest vector removed: rank " << history.rank()
+                 << ", vectors " << history.numColumns() << ", error in U*C " << errA << std::endl;
+      errorFlag += ((errA < tol) ? 0 : 1);
+      errorFlag += ((history.rank() == numVectors) ? 0 : 1);
+      errorFlag += ((history.numColumns() == numVectors-1) ? 0 : 1);
+      // An empty history stays empty
+      ROL::CompressedHistory<RealT> empty(maxRank);
+      empty.removeOldest();
+      errorFlag += ((empty.numColumns() == 0) ? 0 : 1);
     }
   }
   catch (std::logic_error& err) {
