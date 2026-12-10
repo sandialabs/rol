@@ -21,8 +21,20 @@ Reduced_Objective_SimOpt<Real>::Reduced_Objective_SimOpt(
     const Ptr<Vector<Real>> &adjoint,
     const bool storage,
     const bool useFDhessVec)
+  : Reduced_Objective_SimOpt(obj,con,state,control,adjoint,storage,
+      useFDhessVec ? HessianApproximation::FiniteDifference : HessianApproximation::None) {}
+
+template<typename Real>
+Reduced_Objective_SimOpt<Real>::Reduced_Objective_SimOpt(
+    const Ptr<Objective_SimOpt<Real>> &obj,
+    const Ptr<Constraint_SimOpt<Real>> &con,
+    const Ptr<Vector<Real>> &state,
+    const Ptr<Vector<Real>> &control,
+    const Ptr<Vector<Real>> &adjoint,
+    const bool storage,
+    const HessianApproximation hessApprox)
   : obj_(obj), con_(con),
-    storage_(storage), useFDhessVec_(useFDhessVec),
+    storage_(storage), hessApprox_(hessApprox),
     nupda_(0), nvalu_(0), ngrad_(0), nhess_(0), nprec_(0),
     nstat_(0), nadjo_(0), nssen_(0), nasen_(0),
     updateFlag_(true), updateIter_(0), updateType_(UpdateType::Initial),
@@ -51,8 +63,23 @@ Reduced_Objective_SimOpt<Real>::Reduced_Objective_SimOpt(
     const Ptr<Vector<Real>> &dualadjoint,
     const bool storage,
     const bool useFDhessVec)
+  : Reduced_Objective_SimOpt(obj,con,state,control,adjoint,dualstate,dualcontrol,dualadjoint,storage,
+      useFDhessVec ? HessianApproximation::FiniteDifference : HessianApproximation::None) {}
+
+template<typename Real>
+Reduced_Objective_SimOpt<Real>::Reduced_Objective_SimOpt(
+    const Ptr<Objective_SimOpt<Real>> &obj,
+    const Ptr<Constraint_SimOpt<Real>> &con,
+    const Ptr<Vector<Real>> &state,
+    const Ptr<Vector<Real>> &control,
+    const Ptr<Vector<Real>> &adjoint,
+    const Ptr<Vector<Real>> &dualstate,
+    const Ptr<Vector<Real>> &dualcontrol,
+    const Ptr<Vector<Real>> &dualadjoint,
+    const bool storage,
+    const HessianApproximation hessApprox)
   : obj_(obj), con_(con),
-    storage_(storage), useFDhessVec_(useFDhessVec),
+    storage_(storage), hessApprox_(hessApprox),
     nupda_(0), nvalu_(0), ngrad_(0), nhess_(0), nprec_(0),
     nstat_(0), nadjo_(0), nssen_(0), nasen_(0),
     updateFlag_(true), updateIter_(0), updateType_(UpdateType::Initial),
@@ -79,8 +106,21 @@ Reduced_Objective_SimOpt<Real>::Reduced_Objective_SimOpt(
     const Ptr<Vector<Real>> &adjoint,
     const bool storage,
     const bool useFDhessVec)
+  : Reduced_Objective_SimOpt(obj,con,stateStore,state,control,adjoint,storage,
+      useFDhessVec ? HessianApproximation::FiniteDifference : HessianApproximation::None) {}
+
+template<typename Real>
+Reduced_Objective_SimOpt<Real>::Reduced_Objective_SimOpt(
+    const Ptr<Objective_SimOpt<Real>> &obj,
+    const Ptr<Constraint_SimOpt<Real>> &con,
+    const Ptr<VectorController<Real>> &stateStore,
+    const Ptr<Vector<Real>> &state,
+    const Ptr<Vector<Real>> &control,
+    const Ptr<Vector<Real>> &adjoint,
+    const bool storage,
+    const HessianApproximation hessApprox)
   : obj_(obj), con_(con), stateStore_(stateStore),
-    storage_(storage), useFDhessVec_(useFDhessVec),
+    storage_(storage), hessApprox_(hessApprox),
     nupda_(0), nvalu_(0), ngrad_(0), nhess_(0), nprec_(0),
     nstat_(0), nadjo_(0), nssen_(0), nasen_(0),
     updateFlag_(true), updateIter_(0), updateType_(UpdateType::Initial),
@@ -109,8 +149,24 @@ Reduced_Objective_SimOpt<Real>::Reduced_Objective_SimOpt(
     const Ptr<Vector<Real>> &dualadjoint,
     const bool storage,
     const bool useFDhessVec)
+  : Reduced_Objective_SimOpt(obj,con,stateStore,state,control,adjoint,dualstate,dualcontrol,dualadjoint,storage,
+      useFDhessVec ? HessianApproximation::FiniteDifference : HessianApproximation::None) {}
+
+template<typename Real>
+Reduced_Objective_SimOpt<Real>::Reduced_Objective_SimOpt(
+    const Ptr<Objective_SimOpt<Real>> &obj,
+    const Ptr<Constraint_SimOpt<Real>> &con,
+    const Ptr<VectorController<Real>> &stateStore,
+    const Ptr<Vector<Real>> &state,
+    const Ptr<Vector<Real>> &control,
+    const Ptr<Vector<Real>> &adjoint,
+    const Ptr<Vector<Real>> &dualstate,
+    const Ptr<Vector<Real>> &dualcontrol,
+    const Ptr<Vector<Real>> &dualadjoint,
+    const bool storage,
+    const HessianApproximation hessApprox)
   : obj_(obj), con_(con), stateStore_(stateStore),
-    storage_(storage), useFDhessVec_(useFDhessVec),
+    storage_(storage), hessApprox_(hessApprox),
     nupda_(0), nvalu_(0), ngrad_(0), nhess_(0), nprec_(0),
     nstat_(0), nadjo_(0), nssen_(0), nasen_(0),
     updateFlag_(true), updateIter_(0), updateType_(UpdateType::Initial),
@@ -174,29 +230,38 @@ void Reduced_Objective_SimOpt<Real>::gradient( Vector<Real> &g, const Vector<Rea
 template<typename Real>
 void Reduced_Objective_SimOpt<Real>::hessVec( Vector<Real> &hv, const Vector<Real> &v, const Vector<Real> &z, Real &tol ) {
   nhess_++;
-  if ( useFDhessVec_ ) {
+  if ( hessApprox_ == HessianApproximation::FiniteDifference ) {
     Objective<Real>::hessVec(hv,v,z,tol);
   }
   else {
     // Solve state equation
     solve_state_equation(z,tol);
     // Solve adjoint equation
-    solve_adjoint_equation(z,tol);
+    if ( hessApprox_ == HessianApproximation::None ) solve_adjoint_equation(z,tol);
     // Solve state sensitivity equation
     solve_state_sensitivity(v,z,tol);
     // Solve adjoint sensitivity equation
     solve_adjoint_sensitivity(v,z,tol);
     // Build hessVec
     con_->applyAdjointJacobian_2(hv,*adjoint_sens_,*state_,z,tol);
-    obj_->hessVec_21(*dualcontrol_,*state_sens_,*state_,z,tol);
-    hv.plus(*dualcontrol_);
+    if ( hessApprox_ != HessianApproximation::GaussNewton ) {
+      obj_->hessVec_21(*dualcontrol_,*state_sens_,*state_,z,tol);
+      hv.plus(*dualcontrol_);
+    }
     obj_->hessVec_22(*dualcontrol_,v,*state_,z,tol);
     hv.plus(*dualcontrol_);
-    con_->applyAdjointHessian_12(*dualcontrol_,*adjoint_,*state_sens_,*state_,z,tol);
-    hv.plus(*dualcontrol_);
-    con_->applyAdjointHessian_22(*dualcontrol_,*adjoint_,v,*state_,z,tol);
-    hv.plus(*dualcontrol_);
+    if ( hessApprox_ == HessianApproximation::None ) {
+      con_->applyAdjointHessian_12(*dualcontrol_,*adjoint_,*state_sens_,*state_,z,tol);
+      hv.plus(*dualcontrol_);
+      con_->applyAdjointHessian_22(*dualcontrol_,*adjoint_,v,*state_,z,tol);
+      hv.plus(*dualcontrol_);
+    }
   }
+}
+
+template<typename Real>
+void Reduced_Objective_SimOpt<Real>::setHessApprox( const HessianApproximation hessApprox ) {
+  hessApprox_ = hessApprox;
 }
 
 template<typename Real>
@@ -322,13 +387,17 @@ template<typename Real>
 void Reduced_Objective_SimOpt<Real>::solve_adjoint_sensitivity(const Vector<Real> &v, const Vector<Real> &z, Real &tol) {
   // Evaluate full hessVec in the direction (s,v)
   obj_->hessVec_11(*dualstate_,*state_sens_,*state_,z,tol);
-  obj_->hessVec_12(*dualstate1_,v,*state_,z,tol);
-  dualstate_->plus(*dualstate1_);
+  if ( hessApprox_ != HessianApproximation::GaussNewton ) {
+    obj_->hessVec_12(*dualstate1_,v,*state_,z,tol);
+    dualstate_->plus(*dualstate1_);
+  }
   // Apply adjoint Hessian of constraint
-  con_->applyAdjointHessian_11(*dualstate1_,*adjoint_,*state_sens_,*state_,z,tol);
-  dualstate_->plus(*dualstate1_);
-  con_->applyAdjointHessian_21(*dualstate1_,*adjoint_,v,*state_,z,tol);
-  dualstate_->plus(*dualstate1_);
+  if ( hessApprox_ == HessianApproximation::None ) {
+    con_->applyAdjointHessian_11(*dualstate1_,*adjoint_,*state_sens_,*state_,z,tol);
+    dualstate_->plus(*dualstate1_);
+    con_->applyAdjointHessian_21(*dualstate1_,*adjoint_,v,*state_,z,tol);
+    dualstate_->plus(*dualstate1_);
+  }
   // Solve adjoint sensitivity equation
   dualstate_->scale(static_cast<Real>(-1));
   con_->applyInverseAdjointJacobian_1(*adjoint_sens_,*dualstate_,*state_,z,tol);
