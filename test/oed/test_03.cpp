@@ -25,6 +25,7 @@
 
 #include "ROL_GlobalMPISession.hpp"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <stdexcept>
@@ -149,16 +150,21 @@ int main(int argc, char *argv[]) {
     const unsigned ind = 4;
     (*ROL::staticPtrCast<ROL::ProbabilityVector<RealT>>(wpart)->getVector())[ind] = 0;
 
-    // 1. One objective with weight 1 reproduces D-optimality, with a logarithmic increment.
+    // 1. One objective with weight 1 reproduces D-optimality: the same value and increment, and
+    //    the increment is the change in value (-log det) from adding (removing) experiment ind.
     for (bool del : {false, true}) {
       auto d  = ROL::makePtr<ROL::OED::GreedyObjectiveD<RealT>>(M1,del);
       auto rn = ROL::makePtr<ROL::OED::GreedyObjectiveRiskNeutral<RealT>>(
           std::vector<ROL::Ptr<ROL::OED::GreedyObjective<RealT>>>{d}, std::vector<RealT>{1});
+      d->update(*wpart);
+      const RealT vpart = d->value(*wpart);
+      d->update(*wfull);
+      const RealT vfull = d->value(*wfull);
       auto& w = del ? *wfull : *wpart;
       d->update(w); rn->update(w);
       const RealT inc = d->computeIncrement(w,ind);
-      const RealT logInc = del ? -std::log(1-inc) : std::log(1+inc);
-      const RealT err = std::max(std::abs(rn->value(w)-d->value(w)), std::abs(rn->computeIncrement(w,ind)-logInc));
+      const RealT err = std::max({std::abs(rn->value(w)-d->value(w)), std::abs(rn->computeIncrement(w,ind)-inc),
+                                  std::abs((vpart-vfull)-inc)});
       *outStream << "  single sample, " << (del ? "deletion" : "addition") << ": error " << err << std::endl;
       if (err > errtol) errorFlag++;
     }
@@ -250,8 +256,9 @@ int main(int argc, char *argv[]) {
     if (cdiff->norm() > errtol) errorFlag++;
 
     // 5. Nonuniform costs, one sample with weight 1: the greedy step ranks candidates by the log
-    //    determinant ratio per unit cost, which can differ from GreedyObjectiveD's (ratio - 1) per
-    //    unit cost (here GreedyObjectiveD selects a different design).
+    //    determinant ratio per unit cost, as GreedyObjectiveD does, so both select the same design.
+    //    (Before GreedyObjectiveD's increment became the log ratio, it ranked by (ratio - 1) per
+    //    unit cost, and here selected 0 and 10 instead of 7 and 10.)
     auto ncost = factory->createDesignVector();
     {
       auto& cd = *ROL::staticPtrCast<ROL::ProbabilityVector<RealT>>(ncost)->getVector();
@@ -279,12 +286,11 @@ int main(int argc, char *argv[]) {
     *outStream << ", GreedyObjectiveD selects";
     for (int i = 0; i < nsamp; ++i) if (dd[i] == 1) *outStream << " " << i;
     *outStream << "; best log ratio per cost: " << bestPerCost << std::endl;
-    // The designs must differ. This check flips if GreedyObjectiveD adopts the log ratio too.
     bool sameDesign = true;
     for (int i = 0; i < nsamp; ++i) sameDesign = sameDesign && (rd[i] == dd[i]);
-    if (rd[bestPerCost] != 1 || sameDesign) errorFlag++;
+    if (rd[bestPerCost] != 1 || !sameDesign) errorFlag++;
 
-    // 6. GreedyAlgorithmRiskNeutral{A,C,E,I}, with nonuniform costs:
+    // 6. GreedyAlgorithmRiskNeutral{A,C,D,E,I}, with nonuniform costs:
     //    a. one sample with weight 1 gives the same design as the single-sample algorithm, since
     //       for these criteria the risk-neutral increment equals the single-sample increment;
     //    b. two weighted samples give the same design as GreedyAlgorithmRiskNeutral applied to
@@ -307,6 +313,7 @@ int main(int argc, char *argv[]) {
         switch (crit) {
           case 'A': return ROL::OED::GreedyAlgorithmA<RealT,unsigned>(cmodel,obs,sampler,theta,M,ncost,budget,list,ROL::nullPtr,*outStream);
           case 'C': return ROL::OED::GreedyAlgorithmC<RealT,unsigned>(cmodel,obs,sampler,theta,M,copt,ncost,budget,list,ROL::nullPtr,*outStream);
+          case 'D': return ROL::OED::GreedyAlgorithmD<RealT,unsigned>(cmodel,obs,sampler,theta,M,ncost,budget,list,ROL::nullPtr,*outStream);
           case 'E': return ROL::OED::GreedyAlgorithmE<RealT,unsigned>(cmodel,obs,sampler,theta,M,ncost,budget,list,ROL::nullPtr,*outStream);
           default:  return ROL::OED::GreedyAlgorithmI<RealT,unsigned>(cmodel,obs,sampler,theta,M,cmodel,obs,sampler,ncost,budget,list,ROL::nullPtr,*outStream);
         }
@@ -318,6 +325,7 @@ int main(int argc, char *argv[]) {
         switch (crit) {
           case 'A': return ROL::OED::GreedyAlgorithmRiskNeutralA<RealT,unsigned>(models,obsv,sampler,thetav,Ms,w,ncost,budget,list,ROL::nullPtr,*outStream);
           case 'C': return ROL::OED::GreedyAlgorithmRiskNeutralC<RealT,unsigned>(models,obsv,sampler,thetav,Ms,w,copt,ncost,budget,list,ROL::nullPtr,*outStream);
+          case 'D': return ROL::OED::GreedyAlgorithmRiskNeutralD<RealT,unsigned>(models,obsv,sampler,thetav,Ms,w,ncost,budget,list,ROL::nullPtr,*outStream);
           case 'E': return ROL::OED::GreedyAlgorithmRiskNeutralE<RealT,unsigned>(models,obsv,sampler,thetav,Ms,w,ncost,budget,list,ROL::nullPtr,*outStream);
           default:  return ROL::OED::GreedyAlgorithmRiskNeutralI<RealT,unsigned>(models,obsv,sampler,thetav,Ms,w,cmodel,obs,sampler,ncost,budget,list,ROL::nullPtr,*outStream);
         }
@@ -329,6 +337,7 @@ int main(int argc, char *argv[]) {
         switch (crit) {
           case 'A': return ROL::makePtr<ROL::OED::GreedyObjectiveA<RealT>>(M,ts,tweight,false);
           case 'C': return ROL::makePtr<ROL::OED::GreedyObjectiveC<RealT>>(M,copt,false);
+          case 'D': return ROL::makePtr<ROL::OED::GreedyObjectiveD<RealT>>(M,false);
           case 'E': return ROL::makePtr<ROL::OED::GreedyObjectiveE<RealT>>(M,false,0,-1.0);
           default:  return ROL::makePtr<ROL::OED::GreedyObjectiveI<RealT>>(M,
                         ROL::makePtr<ROL::OED::Factors<RealT>>(cmodel,theta,obs,sampler),sampler,ts,tweight,false);
@@ -340,7 +349,7 @@ int main(int argc, char *argv[]) {
       // GreedyObjectiveE starts its power iterations from a random vector, and from an empty
       // design many E-increments tie, so its designs depend on the random state: reseed before
       // each pair of runs that must agree (both construct their objectives in the same order).
-      for (char crit : {'A','C','E','I'}) {
+      for (char crit : {'A','C','D','E','I'}) {
         std::srand(1234);
         auto single = runSingle(crit,makeOp(true));
         std::srand(1234);

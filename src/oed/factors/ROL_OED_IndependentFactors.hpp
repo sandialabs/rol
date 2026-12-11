@@ -20,6 +20,10 @@ class IndependentFactors : public Factors<Real> {
 protected:
   std::vector<Ptr<Factors<Real>>> factors_;
   unsigned numOp_, nobs_, nfact_;
+  std::vector<int> obsOffset_; // first observation index of each block
+  Ptr<const Vector<Real>> theta_; // partitioned parameter of all blocks
+
+  void setup();
 
   //using ProfiledClass<Real,std::string>::startTimer;
   //using ProfiledClass<Real,std::string>::stopTimer;
@@ -47,12 +51,13 @@ public:
   int numFactors() const override { return nfact_; }
 
   int numObservations() const override { return nobs_; }
+  int observationBlock(int i) const override;
 
   int numMySamples() const override { return factors_[0]->numMySamples(); }
 
   std::vector<Real> getSample(int k) const override { return factors_[0]->getSample(k); }
 
-  const Ptr<const Vector<Real>> getTheta() const override { return factors_[0]->getTheta(); }
+  const Ptr<const Vector<Real>> getTheta() const override { return theta_; }
 
   const Ptr<Factors<Real>> getFactors(unsigned i) const { return factors_[i]; }
 }; // class Factors
