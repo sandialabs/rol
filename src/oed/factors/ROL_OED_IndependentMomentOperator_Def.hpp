@@ -122,7 +122,9 @@ void IndependentMomentOperator<Real>::applyInverse(Vector<Real> &Mx,
   for (unsigned i = 0u; i < numOp_; ++i) {
     Ptr<Vector<Real>>       Mxi = dynamic_cast<PartitionedVector<Real>&>(Mx).get(i);
     Ptr<const Vector<Real>>  xi = dynamic_cast<const PartitionedVector<Real>&>(x).get(i);
-    Mvec_[i]->applyInverse(*Mxi,*xi,p);
+    // Zero input blocks (see IndependentFactors::applyAdjoint) give zero output.
+    if (xi->norm() == static_cast<Real>(0)) Mxi->zero();
+    else Mvec_[i]->applyInverse(*Mxi,*xi,p);
   }
   stopTimer("applyInverse");
 }
@@ -151,7 +153,7 @@ void IndependentMomentOperator<Real>::setNoise(const Ptr<Noise<Real>> &noise, bo
 template<typename Real>
 void IndependentMomentOperator<Real>::applyNoise(Vector<Real>& Nx, const Vector<Real>& x, int i) const {
   startTimer("applyNoise");
-  for (unsigned j = 0u; j < numOp_; ++i) {
+  for (unsigned j = 0u; j < numOp_; ++j) {
     Ptr<Vector<Real>>       Nxj = dynamic_cast<PartitionedVector<Real>&>(Nx).get(j);
     Ptr<const Vector<Real>>  xj = dynamic_cast<const PartitionedVector<Real>&>(x).get(j);
     Mvec_[j]->applyNoise(*Nxj,*xj,i);

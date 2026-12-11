@@ -64,6 +64,10 @@ public:
   virtual int numFactors() const;
 
   virtual int numObservations() const;
+  // Index of the independent block that observation i belongs to.  The
+  // factors of observations in different blocks act on disjoint parts of the
+  // parameter space, so their products vanish.  Factors is a single block.
+  virtual int observationBlock(int /*i*/) const { return 0; }
 
   virtual int numMySamples() const;
 

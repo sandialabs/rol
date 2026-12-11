@@ -257,12 +257,12 @@ int main(int argc, char *argv[]) {
     
     objGDD->update(*w0);
     RealT valGDD0 = objGDD->value(*w0);
-    RealT incGDD0 = -std::log(1.0-objGDD->computeIncrement(*w0,ind));
+    RealT incGDD0 = objGDD->computeIncrement(*w0,ind);
     objGDD->update(*w1);
     RealT valGDD1 = objGDD->value(*w1);
     objGAD->update(*w1);
     RealT valGAD1 = objGAD->value(*w1);
-    RealT incGAD1 = std::log(1.0+objGAD->computeIncrement(*w1,ind));
+    RealT incGAD1 = objGAD->computeIncrement(*w1,ind);
     objGAD->update(*w0);
     RealT valGAD0 = objGAD->value(*w0);
     objD->update(*w0,ROL::UpdateType::Trial);
