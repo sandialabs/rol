@@ -364,4 +364,8 @@ namespace ROL {
   }
 } // namespace ROL
 
+#if defined(ROL_USE_EXPLICIT_INSTANTIATION)
+#include "instantiations/ROL_GetTestProblems_instantiation_decl.hpp"
+#endif
+
 #endif

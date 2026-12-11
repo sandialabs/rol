@@ -20,6 +20,10 @@ if( STANDALONE_ROL )
   set(CMAKE_CXX_EXTENSIONS OFF)
   set(CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/cmake ${CMAKE_MODULE_PATH})
 
+  if(CLANG_ADDITIONAL_FLAGS)
+    add_compile_options("$<$<CXX_COMPILER_ID:Clang>:${CLANG_ADDITIONAL_FLAGS}>")
+  endif()
+
   if(WARNINGS_AS_ERRORS)
     message(STATUS "Using -Werror")
     add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-Werror>")
@@ -107,7 +111,17 @@ if( STANDALONE_ROL )
   # Configure the config header
   configure_file("${PROJECT_SOURCE_DIR}/cmake/ROL_config.h.in" ROL_config.h @ONLY)
 
-  add_library(rol)
+  option(ROL_USE_EXPLICIT_INSTANTIATION "Use explicit instantiation" OFF)
+
+  if(ROL_USE_EXPLICIT_INSTANTIATION)
+    include(cmake/GenerateInstantiations.cmake)
+    generate_instantiations(ROL_EXPLICIT_INSTANTIATION_CPP)
+    message(STATUS "Explicit instantiation cpp files: ${ROL_EXPLICIT_INSTANTIATION_CPP}")
+    add_library(rol ${ROL_EXPLICIT_INSTANTIATION_CPP})
+    target_compile_definitions(rol PUBLIC ROL_USE_EXPLICIT_INSTANTIATION)
+  else()
+    add_library(rol)
+  endif()
 
   set(SRC ${PROJECT_SOURCE_DIR}/src)
 

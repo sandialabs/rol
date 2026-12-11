@@ -1,0 +1,10 @@
+{
+  "functions": [
+    {
+      "header": "src/algorithm/TypeP/ROL_TypeP_AlgorithmFactory.hpp",
+      "instantiations": [
+        "ROL::Ptr<ROL::TypeP::Algorithm<double>> ROL::TypeP::AlgorithmFactory(ROL::ParameterList&, const ROL::Ptr<ROL::Secant<double>>&)"
+      ]
+    }
+  ]
+}

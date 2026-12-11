@@ -1,0 +1,11 @@
+{
+  "classes": [
+    {
+      "header": "src/oed/ROL_OED_Factory.hpp",
+      "template": "ROL::OED::Factory",
+      "arguments": [
+        "double"
+      ]
+    }
+  ]
+}

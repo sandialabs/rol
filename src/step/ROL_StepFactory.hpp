@@ -53,4 +53,8 @@ namespace ROL {
 
 }
 
+#if defined(ROL_USE_EXPLICIT_INSTANTIATION)
+#include "instantiations/ROL_StepFactory_instantiation_decl.hpp"
+#endif
+
 #endif

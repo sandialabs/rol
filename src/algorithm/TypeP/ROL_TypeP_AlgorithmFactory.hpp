@@ -119,4 +119,8 @@ inline Ptr<Algorithm<Real>> AlgorithmFactory(ParameterList &parlist, const Ptr<S
 } // namespace TypeP
 } // namespace ROL
 
+#if defined(ROL_USE_EXPLICIT_INSTANTIATION)
+#include "instantiations/ROL_TypeP_AlgorithmFactory_instantiation_decl.hpp"
+#endif
+
 #endif

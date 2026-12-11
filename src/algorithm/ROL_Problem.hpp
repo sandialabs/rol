@@ -373,4 +373,8 @@ public:
 
 #include "ROL_Problem_Def.hpp"
 
+#if defined(ROL_USE_EXPLICIT_INSTANTIATION)
+#include "instantiations/ROL_Problem_instantiation_decl.hpp"
+#endif
+
 #endif // ROL_NEWOPTIMIZATIONPROBLEM_HPP

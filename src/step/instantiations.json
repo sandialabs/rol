@@ -1,0 +1,11 @@
+{
+  "classes": [
+    {
+      "header": "src/step/ROL_StepFactory.hpp",
+      "template": "ROL::StepFactory",
+      "arguments": [
+        "double"
+      ]
+    }
+  ]
+}

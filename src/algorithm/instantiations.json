@@ -1,0 +1,33 @@
+{
+  "classes": [
+    {
+      "header": "src/algorithm/ROL_OptimizationSolver.hpp",
+      "template": "ROL::OptimizationSolver",
+      "arguments": [
+        "double"
+      ]
+    },
+    {
+      "header": "src/algorithm/ROL_Problem.hpp",
+      "template": "ROL::Problem",
+      "arguments": [
+        "double"
+      ]
+    },
+    {
+      "header": "src/algorithm/ROL_Solver.hpp",
+      "template": "ROL::Solver",
+      "arguments": [
+        "double"
+      ]
+    },
+    {
+      "header": "src/algorithm/ROL_OptimizationProblem.hpp",
+      "template": "ROL::OptimizationProblem",
+      "arguments": [
+        "double"
+      ]
+    }
+
+  ]
+}

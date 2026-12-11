@@ -1,0 +1,10 @@
+{
+  "functions": [
+    {
+      "header": "src/function/projection/ROL_PolyhedralProjectionFactory.hpp",
+      "instantiations": [
+        "ROL::Ptr<ROL::PolyhedralProjection<double>> ROL::PolyhedralProjectionFactory(const ROL::Vector<double>&, const ROL::Vector<double>&, const ROL::Ptr<ROL::BoundConstraint<double>>&, const ROL::Ptr<ROL::Constraint<double>>&, const ROL::Vector<double>&, const ROL::Vector<double>&, ROL::ParameterList&)"
+      ]
+    }
+  ]
+}

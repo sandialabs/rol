@@ -1,0 +1,10 @@
+{
+  "functions": [
+    {
+      "header": "src/zoo/testproblems/ROL_GetTestProblems.hpp",
+      "instantiations": [
+        "void ROL::GetTestProblem(Ptr<OptimizationProblem<double>>&, Ptr<Vector<double>>&, std::vector<Ptr<Vector<double>>>&, const ETestOptProblem)"
+      ]
+    }
+  ]
+}

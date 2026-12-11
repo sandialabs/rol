@@ -88,7 +88,7 @@ inline EAlgorithmU StringToEAlgorithmU(std::string s) {
 }
 
 template<typename Real>
-inline Ptr<Algorithm<Real>> AlgorithmFactory(ParameterList &parlist, const Ptr<Secant<Real>> &secant = nullPtr) {
+Ptr<Algorithm<Real>> AlgorithmFactory(ParameterList &parlist, const Ptr<Secant<Real>> &secant = nullPtr) {
   std::string stepType = parlist.sublist("Step").get("Type","Trust Region");
   EAlgorithmU ealg = StringToEAlgorithmU(stepType);
   switch(ealg) {
@@ -101,5 +101,9 @@ inline Ptr<Algorithm<Real>> AlgorithmFactory(ParameterList &parlist, const Ptr<S
 
 } // namespace TypeU
 } // namespace ROL
+
+#if defined(ROL_USE_EXPLICIT_INSTANTIATION)
+#include "instantiations/ROL_TypeU_AlgorithmFactory_instantiation_decl.hpp"
+#endif
 
 #endif

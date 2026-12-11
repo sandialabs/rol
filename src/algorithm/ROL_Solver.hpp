@@ -99,6 +99,10 @@ public:
 
 #include "ROL_Solver_Def.hpp"
 
+#if defined(ROL_USE_EXPLICIT_INSTANTIATION)
+#include "instantiations/ROL_Solver_instantiation_decl.hpp"
+#endif
+
 #endif // ROL_SOLVER_HPP
 
 

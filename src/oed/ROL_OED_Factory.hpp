@@ -141,4 +141,8 @@ private:
 
 #include "ROL_OED_Factory_Def.hpp"
 
+#if defined(ROL_USE_EXPLICIT_INSTANTIATION)
+#include "instantiations/ROL_OED_Factory_instantiation_decl.hpp"
+#endif
+
 #endif

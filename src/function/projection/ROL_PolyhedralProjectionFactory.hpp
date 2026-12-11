@@ -99,7 +99,7 @@ inline EPolyProjAlgo StringToEPolyProjAlgo(std::string s) {
 }
 
 template<typename Real>
-inline Ptr<PolyhedralProjection<Real>> PolyhedralProjectionFactory(const Vector<Real>               &xprim,
+Ptr<PolyhedralProjection<Real>> PolyhedralProjectionFactory(const Vector<Real>               &xprim,
                                                                    const Vector<Real>               &xdual,
                                                                    const Ptr<BoundConstraint<Real>> &bnd,
                                                                    const Ptr<Constraint<Real>>      &con,
@@ -123,5 +123,9 @@ inline Ptr<PolyhedralProjection<Real>> PolyhedralProjectionFactory(const Vector<
   }
 }
 } // namespace ROL
+
+#if defined(ROL_USE_EXPLICIT_INSTANTIATION)
+#include "instantiations/ROL_PolyhedralProjectionFactory_instantiation_decl.hpp"
+#endif
 
 #endif
