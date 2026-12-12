@@ -18,11 +18,12 @@ ROL_ADD_EXECUTABLE(
   ADD_DIR_TO_NAME
 )
 
-ROL_ADD_EXECUTABLE(
-  example_04
-  SOURCES example_04.cpp
-  ADD_DIR_TO_NAME
-)
+# Consider removing as it depends on v1 code
+#ROL_ADD_EXECUTABLE(
+#  example_04
+#  SOURCES example_04.cpp
+#  ADD_DIR_TO_NAME
+#)
 
 ROL_ADD_EXECUTABLE(
   example_05

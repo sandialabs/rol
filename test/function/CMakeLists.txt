@@ -92,11 +92,12 @@ ROL_ADD_EXECUTABLE_AND_TEST(
   ADD_DIR_TO_NAME
   )
 
-ROL_ADD_EXECUTABLE(
-  ColemanLiModelCheck
-  SOURCES test_11.cpp
-  ADD_DIR_TO_NAME
-  )
+# ROL v1
+#ROL_ADD_EXECUTABLE(
+#  ColemanLiModelCheck
+#  SOURCES test_11.cpp
+#  ADD_DIR_TO_NAME
+#  )
 
 ROL_ADD_EXECUTABLE_AND_TEST(
   HouseholderReflectorCheck

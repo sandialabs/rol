@@ -8,7 +8,7 @@
 // @HEADER
 
 #include "Rocket.hpp"
-#include "ROL_OptimizationSolver.hpp"
+#include "ROL_Solver.hpp"
 #include "ROL_Reduced_Objective_SimOpt.hpp"
 #include <iostream>
 #include <fstream>
@@ -70,8 +70,9 @@ int main( int argc, char* argv[] ) {
   // Full space problem
   //  auto x = ROL::makePtr<ROL::Vector_SimOpt<double>>(u,z);
   //  ROL::OptimizationProblem<double> opt( obj, x, con, l );
-  ROL::OptimizationProblem<double> opt( robj, z ); 
-  ROL::OptimizationSolver<double> solver( opt, *parlist );
+  const auto opt = ROL::makePtr<ROL::Problem<double>>( robj, z ); 
+  opt->finalize(false,true,std::cout);
+  ROL::Solver<double> solver( opt, *parlist );
   solver.solve( std::cout );
   con->update_2(*z);
   con->solve(*l, *u, *z, tol);
