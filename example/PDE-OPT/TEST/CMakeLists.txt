@@ -173,6 +173,24 @@ IF(${PROJECT_NAME}_ENABLE_Intrepid2)
     ADD_DIR_TO_NAME
   )
 
+  IF(${PROJECT_NAME}_ENABLE_Ifpack2 AND
+     ${PROJECT_NAME}_ENABLE_MueLu   AND
+     ${PROJECT_NAME}_ENABLE_Amesos2 AND
+     ${PROJECT_NAME}_ENABLE_Tpetra )
+    # Need ROL_TpetraMultiVector.hpp
+    TRIBITS_INCLUDE_DIRECTORIES(${${PACKAGE_NAME}_SOURCE_DIR}/adapters/tpetra/src/vector)
+
+    ROL_ADD_EXECUTABLE_AND_TEST(
+      test_10_Kokkos
+      SOURCES test_10K.cpp
+      ARGS PrintItAll
+      NUM_MPI_PROCS 1
+      NUM_TOTAL_CORES_USED 1
+      PASS_REGULAR_EXPRESSION "TEST PASSED"
+      ADD_DIR_TO_NAME
+    )
+  ENDIF()
+
   ROL_COPY_FILES_TO_BINARY_DIR(
     TestDataCopyK
     SOURCE_FILES
