@@ -62,7 +62,13 @@ jobs:
               ../trilinos
         cmake --build ../trilinos/build
     - name: Run CTest in the ROL directory
+      id: ctest
       if: github.event_name != 'schedule' || github.ref == 'refs/heads/develop'
       run: |
         cd ../trilinos/build/packages/rol
-        ctest --output-on-failure
+        ctest --output-on-failure --output-junit "$GITHUB_WORKSPACE/ctest-junit.xml"
+    - name: Publish test results
+      if: ${{ !cancelled() && steps.ctest.outcome != 'skipped' }}
+      uses: test-summary/action@v2
+      with:
+        paths: ctest-junit.xml

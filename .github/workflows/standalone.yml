@@ -67,4 +67,12 @@ jobs:
     - name: Build ROL
       run: cmake --build "build-${{ matrix.compiler }}"
     - name: Run CTest
-      run: ctest --test-dir "build-${{ matrix.compiler }}" --output-on-failure
+      id: ctest
+      run: |
+        ctest --test-dir "build-${{ matrix.compiler }}" --output-on-failure \
+              --output-junit ctest-junit.xml
+    - name: Publish test results
+      if: ${{ !cancelled() && steps.ctest.outcome != 'skipped' }}
+      uses: test-summary/action@v2
+      with:
+        paths: "build-${{ matrix.compiler }}/ctest-junit.xml"
