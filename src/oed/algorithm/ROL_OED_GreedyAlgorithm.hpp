@@ -45,9 +45,11 @@ public:
       lapack(makePtr<LAPACK<int,Real>>()), blas(makePtr<BLAS<int,Real>>()),
       nobs(cov->getFactors()->numObservations()) {
     obs.resize(nobs);
+    block.resize(nobs);
     for (unsigned i=0u; i<nobs; ++i) {
       obs[i] = factors->createObservationVector(true);
       obs[i]->set(*obs[i]->basis(i));
+      block[i] = factors->observationBlock(i);
     }
   }
   virtual ~GreedyObjective() {}
@@ -63,6 +65,10 @@ protected:
   const Ptr<BLAS<int,Real>> blas;
   const unsigned nobs;
   std::vector<Ptr<Vector<Real>>> obs;
+  // For independent models, observations in different blocks give factors
+  // with disjoint support, so their products are exactly zero.
+  std::vector<int> block;
+  bool coupled(unsigned i, unsigned j) const { return block[i] == block[j]; }
 };
 
 template<typename Real>
@@ -106,8 +112,9 @@ public:
       XY_(i,i) = one + scal*X_[i]->apply(*Y_[i]);
       YY_(i,i) = Y_[i]->dot(*Y_[i]);
       for (unsigned j=0u; j<i; ++j) {
-        XY_(i,j) = scal*X_[i]->apply(*Y_[j]);
-        YY_(i,j) = Y_[i]->dot(*Y_[j]);
+        const bool c = coupled(i,j);
+        XY_(i,j) = c ? scal*X_[i]->apply(*Y_[j]) : static_cast<Real>(0);
+        YY_(i,j) = c ? Y_[i]->dot(*Y_[j]) : static_cast<Real>(0);
         YY_(j,i) = YY_(i,j);
       }
     }
@@ -133,6 +140,7 @@ private:
   using GreedyObjective<Real>::lapack;
   using GreedyObjective<Real>::nobs;
   using GreedyObjective<Real>::obs;
+  using GreedyObjective<Real>::coupled;
 };
 
 template<typename Real>
@@ -165,7 +173,7 @@ public:
       Yc_(i) = c_->apply(*Y_);
       SYc_(i) = Yc_(i);
       for (unsigned j=0u; j<=i; ++j)
-        XY_(i,j) = scal*Y_->apply(*X_[j]);
+        XY_(i,j) = coupled(i,j) ? scal*Y_->apply(*X_[j]) : static_cast<Real>(0);
       XY_(i,i) += one;
     }
     int info;
@@ -184,6 +192,7 @@ private:
   using GreedyObjective<Real>::blas;
   using GreedyObjective<Real>::nobs;
   using GreedyObjective<Real>::obs;
+  using GreedyObjective<Real>::coupled;
 };
 
 template<typename Real>
@@ -207,15 +216,18 @@ public:
       GreedyObjective<Real>::factors->applyAdjoint(*X_[i],*obs[i],ind); // Can Compute X offline
       GreedyObjective<Real>::cov->applyInverse(*Y_,*X_[i],x);
       for (unsigned j=0u; j<=i; ++j)
-        XY_(i,j) = scal*Y_->apply(*X_[j]);
+        XY_(i,j) = coupled(i,j) ? scal*Y_->apply(*X_[j]) : static_cast<Real>(0);
       XY_(i,i) += one;
     }
     int info;
     lapack->POTRF('L',nobs,XY_.values(),nobs,&info);
-    Real inc(1);
+    // Change in -log det, from the log of the determinant ratio.  The ratio
+    // itself overflows when there are many observations (e.g., one per
+    // frequency of an independent model).
+    Real inc(0);
     for (unsigned i=0u; i<nobs; ++i)
-      inc *= XY_(i,i)*XY_(i,i);
-    return -scal*(one-inc);
+      inc += std::log(std::abs(XY_(i,i)));
+    return static_cast<Real>(2)*scal*inc;
   }
   std::string getName() const override final { return "D-Optimality"; }
 private:
@@ -226,6 +238,7 @@ private:
   using GreedyObjective<Real>::lapack;
   using GreedyObjective<Real>::nobs;
   using GreedyObjective<Real>::obs;
+  using GreedyObjective<Real>::coupled;
 };
 
 template<typename Real>
@@ -294,7 +307,7 @@ private:
         cov->applyInverse(*Y_[i],*X_[i],x);
 	SXa_(i) = X_[i]->apply(*a_);
         for (unsigned j=0u; j<=i; ++j)
-          XY_(i,j) = scal*Y_[i]->apply(*X_[j]);
+          XY_(i,j) = coupled(i,j) ? scal*Y_[i]->apply(*X_[j]) : static_cast<Real>(0);
         XY_(i,i) += one;
       }
       int info;
@@ -327,6 +340,7 @@ private:
   using GreedyObjective<Real>::blas;
   using GreedyObjective<Real>::nobs;
   using GreedyObjective<Real>::obs;
+  using GreedyObjective<Real>::coupled;
   using GreedyObjective<Real>::cov;
   using GreedyObjective<Real>::factors;
 };
@@ -391,7 +405,7 @@ public:
       GreedyObjective<Real>::factors->applyAdjoint(*X_[i],*obs[i],ind); // Can Compute X offline
       GreedyObjective<Real>::cov->applyInverse(*Y_,*X_[i],x);
       for (unsigned j=0u; j<=i; ++j)
-        XY_(i,j) = scal*Y_->apply(*X_[j]);
+        XY_(i,j) = coupled(i,j) ? scal*Y_->apply(*X_[j]) : static_cast<Real>(0);
       XY_(i,i) += one;
     }
     int infoF, infoS;
@@ -424,6 +438,7 @@ private:
   using GreedyObjective<Real>::blas;
   using GreedyObjective<Real>::nobs;
   using GreedyObjective<Real>::obs;
+  using GreedyObjective<Real>::coupled;
 };
 
 // General Greedy Algorithm Implementation
