@@ -79,7 +79,7 @@ public:
     Real gHg   = r_->apply(*v_); 
 
     IterationPrinter<Real> out("CR",Krylov<Real>::getVerbosity(),{"prnorm","alpha"},outStream);
-    out.writeRow(0,{r_->norm()});
+    if ( Krylov<Real>::getVerbosity() > 0 ) out.writeRow(0,{r_->norm()});
 
     for (iter = 0; iter < (int)Krylov<Real>::getMaximumIteration(); iter++) {
       itol = std::sqrt(ROL_EPSILON<Real>());

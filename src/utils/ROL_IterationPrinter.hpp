@@ -15,7 +15,6 @@
            trust-region subproblem solvers.
 */
 
-#include <cmath>
 #include <initializer_list>
 #include <iomanip>
 #include <iostream>
@@ -41,7 +40,7 @@ private:
 public:
 
   // Value marking a column that does not apply to a given row.
-  static Real none() { return std::numeric_limits<Real>::quiet_NaN(); }
+  static Real none() { return std::numeric_limits<Real>::lowest(); }
 
   // Writes the header.
   IterationPrinter(const char *name, int verbosity,
@@ -66,8 +65,8 @@ public:
     os_ << "  " << std::setw(iwidth_) << std::left << iter;
     os_ << std::scientific << std::setprecision(6);
     for (Real value : values) {
-      if ( std::isnan(value) ) os_ << std::setw(cwidth_) << std::left << "---";
-      else                     os_ << std::setw(cwidth_) << std::left << value;
+      if ( value == none() ) os_ << std::setw(cwidth_) << std::left << "---";
+      else                   os_ << std::setw(cwidth_) << std::left << value;
     }
     os_.flags(f);
     os_.precision(p);
