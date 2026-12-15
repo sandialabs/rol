@@ -73,6 +73,7 @@ jobs:
       id: ctest
       run: |
         ctest --test-dir "build-${{ matrix.compiler }}" --output-on-failure \
+              --timeout 300 \
               --output-junit "$CTEST_JUNIT_FILE"
     - name: Publish test results
       if: ${{ !cancelled() && steps.ctest.outcome != 'skipped' }}
