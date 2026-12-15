@@ -75,4 +75,4 @@ jobs:
     - name: Build PyROL
       run: cmake --build ../trilinos-build --target pyrol
     - name: Run the Python tests
-      run: ctest --test-dir ../trilinos-build -R ROL_PYTHON --output-on-failure
+      run: ctest --test-dir ../trilinos-build -R ROL_PYTHON --output-on-failure --timeout 300
