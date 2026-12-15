@@ -12,6 +12,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CTEST_JUNIT_FILE: ctest-junit.xml
+
 jobs:
   test-standalone:
     runs-on: ubuntu-24.04
@@ -70,9 +73,9 @@ jobs:
       id: ctest
       run: |
         ctest --test-dir "build-${{ matrix.compiler }}" --output-on-failure \
-              --output-junit ctest-junit.xml
+              --output-junit "$CTEST_JUNIT_FILE"
     - name: Publish test results
       if: ${{ !cancelled() && steps.ctest.outcome != 'skipped' }}
       uses: test-summary/action@v2
       with:
-        paths: "build-${{ matrix.compiler }}/ctest-junit.xml"
+        paths: "build-${{ matrix.compiler }}/${{ env.CTEST_JUNIT_FILE }}"
