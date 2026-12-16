@@ -143,7 +143,7 @@ Real setUpAndSolve(ROL::ParameterList                    &list,
   ROL::ParameterList clist;
   clist.sublist("SOL").sublist("Mean Value").set("Type","Mean Value");
   optProblem->makeLinearConstraintStochastic("Mean Value",clist,sampler,sampler->getBatchManager());
-  optProblem->finalize(false,true,outStream);
+  optProblem->finalize(true,true,outStream);
   optProblem->check(true,outStream);
   // Run ROL algorithm
   ROL::Solver<Real> optSolver(optProblem, list);

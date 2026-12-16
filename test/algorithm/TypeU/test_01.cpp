@@ -57,7 +57,7 @@ int main(int argc, char *argv[]) {
       std::vector<ROL::Ptr<ROL::Vector<RealT>>> z;
       ROL::Ptr<ROL::Problem<RealT>> problem;
       ROL::GetTestProblem<RealT>(problem,x,z,objFunc);
-      problem->finalize(false,true,*outStream);
+      problem->finalize(false,false,*outStream);
       e  = x->clone();
       x0 = x->clone();
       x0->set(*x);

@@ -60,8 +60,8 @@ int main(int argc, char *argv[]) {
       std::vector<ROL::Ptr<ROL::Vector<RealT>>> z;
       ROL::Ptr<ROL::Problem<RealT>> problem;
       ROL::GetTestProblem<RealT>(problem,x0,z,prob);
+      problem->finalize(false,false,*outStream);
       if (problem->getProblemType() == ROL::TYPE_B && problem->getPolyhedralProjection() == ROL::nullPtr) {
-        problem->finalize(false,true,*outStream);
         if ( prob != ROL::TESTOPTPROBLEM_HS5 ) {
           *outStream << std::endl << std::endl << ROL:: ETestOptProblemToString(prob)  << std::endl << std::endl;
 

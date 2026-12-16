@@ -61,8 +61,8 @@ int main(int argc, char *argv[]) {
       std::vector<ROL::Ptr<ROL::Vector<RealT>>> z;
       ROL::Ptr<ROL::Problem<RealT>> problem;
       ROL::GetTestProblem<RealT>(problem,x0,z,prob);
-      problem->finalize(false,true,*outStream);
-      if (problem->getProblemType() == ROL::TYPE_B) {
+      problem->finalize(false,false,*outStream);
+      if (problem->getProblemType() == ROL::TYPE_B && problem->getPolyhedralProjection()==ROL::nullPtr) {
         totProb++;
         if ( prob == ROL::TESTOPTPROBLEM_HS25 ) {
           parlist->sublist("Step").sublist("Trust Region").set("Initial Radius",1.e3);

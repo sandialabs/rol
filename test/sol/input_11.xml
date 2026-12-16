@@ -8,7 +8,7 @@
 
   <!-- ===========  STEP SUBLIST  =========== -->
   <ParameterList name="Step">
-    <Parameter name="Type" type="string" value="Moreau-Yosida Penalty" />
+    <Parameter name="Type" type="string" value="Moreau-Yosida" />
 
     <!-- ===========  COMPOSITE STEP  =========== -->
     <ParameterList name="Composite Step">
@@ -33,6 +33,7 @@
 
       <!-- ===========  SUBPROBLEM SOLVER  =========== -->
       <ParameterList name="Subproblem">
+        <Parameter name="Step Type"                     type="string" value="Composite Step" />
         <Parameter name="Optimality Tolerance"          type="double" value="1e-12" />
         <Parameter name="Feasibility Tolerance"         type="double" value="1e-12" />
         <Parameter name="Print History"                 type="bool"   value="false" />

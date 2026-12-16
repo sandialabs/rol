@@ -63,7 +63,7 @@ int main(int argc, char *argv[]) {
       ROL::Ptr<ROL::Problem<RealT>> problem;
       ROL::GetTestProblem<RealT>(problem,x0,z,prob);
       problem->finalize(false,true,*outStream);
-      if (problem->getProblemType() == ROL::TYPE_B) {
+      if (problem->getProblemType() == ROL::TYPE_B && problem->getPolyhedralProjection()==ROL::nullPtr) {
         totProb++;
         if ( prob == ROL::TESTOPTPROBLEM_HS2 || prob == ROL::TESTOPTPROBLEM_BVP ) {
           parlist->sublist("Step").sublist("Trust Region").set("Initial Radius",-1.e1);

@@ -104,7 +104,7 @@ int main(int argc, char *argv[]) {
       ROL::Ptr<ROL::Problem<RealT>> problem;
       ROL::GetTestProblem<RealT>(problem,x0,z,prob);
       if (problem->getProblemType() == ROL::TYPE_B && problem->getPolyhedralProjection() == ROL::nullPtr) {
-        problem->finalize(false,true,*outStream);
+        problem->finalize(false,false,*outStream);
         if ( prob == ROL::TESTOPTPROBLEM_HS2 || prob == ROL::TESTOPTPROBLEM_BVP ) {
           parlist->sublist("Status Test").set("Gradient Tolerance",1.e-6);
         }

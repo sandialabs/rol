@@ -143,7 +143,7 @@ Real setUpAndSolve(ROL::ParameterList                    &list,
   ROL::ParameterList clist;
   clist.sublist("SOL").sublist("Risk Neutral").set("Type","Risk Neutral");
   optProblem->makeLinearConstraintStochastic("Risk Neutral",clist,sampler,sampler->getBatchManager());
-  optProblem->finalize(false,true,outStream);
+  optProblem->finalize(true,true,outStream);
   optProblem->check(true,outStream);
   // Run ROL algorithm
   ROL::Solver<Real> optSolver(optProblem, list);
