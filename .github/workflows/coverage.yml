@@ -1,0 +1,63 @@
+name: Test coverage
+
+on:
+  pull_request:
+    branches:
+      - develop
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  code-quality: write
+
+env:
+  CXX_COMPILER: g++-14
+  FORTRAN_COMPILER: gfortran-14
+  GCOV_EXE: gcov-14
+  BUILD_DIR: build-coverage
+  REPORT_DIR: coverage-reports
+
+jobs:
+  test-coverage:
+    runs-on: ubuntu-24.04
+    steps:
+    - name: Checkout ROL
+      uses: actions/checkout@v7
+    - name: Set up dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libopenblas-dev
+    - name: Set up gcovr
+      run: python -m pip install gcovr==8.9
+    - name: Configure ROL
+      run: |
+        cmake --preset standalone-ci-coverage \
+              -D CMAKE_CXX_COMPILER="$CXX_COMPILER" \
+              -D CMAKE_Fortran_COMPILER="$FORTRAN_COMPILER" \
+              -B "$BUILD_DIR" \
+              -S .
+    - name: Build ROL
+      run: cmake --build "$BUILD_DIR"
+    - name: Run CTest
+      continue-on-error: true
+      run: ctest --test-dir "$BUILD_DIR"
+    - name: Run gcovr
+      run: |
+        mkdir -p "${REPORT_DIR}"
+        ./ci/gcc-cov.sh "${GCOV_EXE}" "${BUILD_DIR}" . "${REPORT_DIR}"
+    - name: Upload HTML report
+      id: html_report
+      uses: actions/upload-artifact@v7
+      with:
+        name: full-coverage-report
+        path: ${{ env.REPORT_DIR }}/
+        if-no-files-found: error
+    - name: Summarize coverage report
+      env:
+        REPORT_URL: ${{ steps.html_report.outputs.artifact-url }}
+      run: |
+        {
+          echo "## Test coverage"
+          echo
+          printf '[View HTML coverage report](%s)\n' "$REPORT_URL"
+        } >> "$GITHUB_STEP_SUMMARY"

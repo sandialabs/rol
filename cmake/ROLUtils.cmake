@@ -31,10 +31,24 @@ function(ROL_ADD_EXECUTABLE_AND_TEST TARGET_NAME)
     if(TARGET rol)
       target_link_libraries(${ACTUAL_TARGET_NAME} rol)
     endif()
-    
+
+    target_link_libraries(${ACTUAL_TARGET_NAME} CoverageInterface)
+
     # Add the test
     add_test(NAME ${ACTUAL_TARGET_NAME} COMMAND ${ACTUAL_TARGET_NAME} ${ROLET_ARGS})
-    
+
+    if(ROL_TEST_COVERAGE AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+      set_property(
+        TEST
+        ${ACTUAL_TARGET_NAME}
+        APPEND
+        PROPERTY
+        ENVIRONMENT
+        "LLVM_PROFILE_FILE=${CMAKE_CURRENT_BINARY_DIR}/${ACTUAL_TARGET_NAME}-%p.profraw"
+      )
+      add_dependencies(${ACTUAL_TARGET_NAME} clean_coverage_artifacts)
+    endif()
+
     # Set test properties
     if(ROLET_PASS_REGULAR_EXPRESSION)
       set_tests_properties(${ACTUAL_TARGET_NAME} PROPERTIES 

@@ -7,7 +7,7 @@ else()
 endif()
 
 if( STANDALONE_ROL )
-  cmake_minimum_required(VERSION 3.23)
+  cmake_minimum_required(VERSION 3.26)
 
   set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
@@ -108,6 +108,10 @@ if( STANDALONE_ROL )
   configure_file("${PROJECT_SOURCE_DIR}/cmake/ROL_config.h.in" ROL_config.h @ONLY)
 
   add_library(rol)
+
+  include(CoverageTarget)
+  create_coverage_target()
+  target_link_libraries(rol PRIVATE "$<BUILD_LOCAL_INTERFACE:CoverageInterface>")
 
   set(SRC ${PROJECT_SOURCE_DIR}/src)
 
