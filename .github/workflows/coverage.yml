@@ -18,7 +18,7 @@ env:
   REPORT_DIR: coverage-reports
 
 jobs:
-  test-standalone:
+  test-coverage:
     runs-on: ubuntu-24.04
     steps:
     - name: Checkout ROL
@@ -46,15 +46,18 @@ jobs:
         mkdir -p "${REPORT_DIR}"
         ./ci/gcc-cov.sh "${GCOV_EXE}" "${BUILD_DIR}" . "${REPORT_DIR}"
     - name: Upload HTML report
+      id: html_report
       uses: actions/upload-artifact@v7
       with:
         name: full-coverage-report
         path: ${{ env.REPORT_DIR }}/
         if-no-files-found: error
-    - name: Upload coverage report
-      if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-      uses: actions/upload-code-coverage@v1
-      with:
-        file: ${{ env.REPORT_DIR }}/coverage.xml
-        language: c++
-        label: test-coverage
+    - name: Summarize coverage report
+      env:
+        REPORT_URL: ${{ steps.html_report.outputs.artifact-url }}
+      run: |
+        {
+          echo "## Test coverage"
+          echo
+          printf '[Download HTML coverage report](%s)\n' "$REPORT_URL"
+        } >> "$GITHUB_STEP_SUMMARY"
