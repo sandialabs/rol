@@ -9,9 +9,7 @@
 
 #include <type_traits>
 
-#include "ROL_Algorithm.hpp"
-#include "ROL_StepFactory.hpp"
-#include "ROL_StatusTestFactory.hpp"
+#include "ROL_TypeU_AlgorithmFactory.hpp"
 #include "ROL_MiniTensor_BoundConstraint.hpp"
 #include "ROL_MiniTensor_EqualityConstraint.hpp"
 #include "ROL_MiniTensor_Function.hpp"
@@ -67,16 +65,9 @@ solve(
   ROL::MiniTensor_Objective<FN, T, N>
   obj(fn);
 
-  ROL::StepFactory<T>
-  stepFactory;
-  ROL::Ptr<ROL::Step<T>>
-  step = stepFactory.getStep(algoname, params);
-  ROL::StatusTestFactory<T>
-  statusFactory;
-  ROL::Ptr<ROL::StatusTest<T>>
-  status = statusFactory.getStatusTest(algoname, params);
-  ROL::Algorithm<T>
-  algo(step,status,false);
+  params.sublist("Step").set("Type",algoname);
+  ROL::Ptr<ROL::TypeU::Algorithm<T>>
+  algo = ROL::TypeU::AlgorithmFactory<T>(parlist);
 
   // Set Initial Guess
   ROL::MiniTensorVector<T, N>
