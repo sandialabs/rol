@@ -61,15 +61,10 @@ public:
     cov->update(x,UpdateType::Trial,iter);
   }
   virtual Real value(const Vector<Real>& x) const = 0;
+  // Magnitude of the change in value() from adding (or, with deletion, removing) experiment ind
+  // (for D, the change in -log det). GreedyObjectiveRiskNeutral relies on this: it sums the
+  // increments of its objectives.
   virtual Real computeIncrement(const Vector<Real>& x, unsigned ind) const = 0;
-  // Magnitude of the change in value() from adding (or, with deletion, removing) experiment ind,
-  // with the sign convention of computeIncrement; it can be summed across objectives. The default
-  // suits criteria whose computeIncrement already is that change, which A, C, D, E, and I all are
-  // (D's is the change in -log det). A criterion whose computeIncrement ranks candidates by some
-  // other measure overrides it.
-  virtual Real computeValueIncrement(const Vector<Real>& x, unsigned ind) const {
-    return computeIncrement(x,ind);
-  }
   virtual std::string getName() const { return "Undefined"; }
 
 protected:
@@ -477,11 +472,8 @@ public:
     return val;
   }
   Real computeIncrement(const Vector<Real>& x, unsigned ind) const override {
-    return computeValueIncrement(x,ind);
-  }
-  Real computeValueIncrement(const Vector<Real>& x, unsigned ind) const override {
     Real inc(0);
-    for (unsigned k=0u; k<objs_.size(); ++k) inc += weights_[k]*objs_[k]->computeValueIncrement(x,ind);
+    for (unsigned k=0u; k<objs_.size(); ++k) inc += weights_[k]*objs_[k]->computeIncrement(x,ind);
     return inc;
   }
   std::string getName() const override {
