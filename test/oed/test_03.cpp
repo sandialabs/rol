@@ -8,7 +8,8 @@
 // @HEADER
 
 /*! \file  test_03.cpp
-    \brief Test ROL::OED::GreedyObjectiveRiskNeutral (risk-neutral greedy D-optimality).
+    \brief Test ROL::OED::GreedyObjectiveRiskNeutral and the risk-neutral greedy algorithms
+           (GreedyAlgorithmRiskNeutral{A,C,D,E,I}).
 */
 
 #include "ROL_StdObjective.hpp"
@@ -24,6 +25,7 @@
 
 #include "ROL_GlobalMPISession.hpp"
 
+#include <cstdlib>
 #include <fstream>
 #include <stdexcept>
 #include <string>
@@ -230,8 +232,8 @@ int main(int argc, char *argv[]) {
     if (std::abs(nsel-4) > errtol || incErr > errtol*std::max(RealT(1),std::abs(bestBrute)) ||
         bestBrute - brute[best] > errtol*std::max(RealT(1),std::abs(bestBrute)) || !designHasMaximizer) errorFlag++;
 
-    // 4. The constraint-based GreedyAlgorithmD overload (one model, observation, parameter, and
-    //    moment operator per sample) gives the same design as the objective-based path above.
+    // 4. GreedyAlgorithmRiskNeutralD (one model, observation, parameter, and moment operator per
+    //    sample) gives the same design as the objective-based path above.
     // A scalar-output model as a constraint, the way the objective-based API wraps it.
     ROL::Ptr<ROL::Constraint<RealT>> cmodel = ROL::makePtr<ROL::ConstraintFromObjective<RealT>>(model);
     ROL::Ptr<ROL::Vector<RealT>> obs = ROL::makePtr<ROL::SingletonVector<RealT>>();
@@ -239,12 +241,12 @@ int main(int argc, char *argv[]) {
     auto C2 = ROL::makePtr<ROL::OED::StdMomentOperator<RealT>>(type,ROL::makePtr<PolynomialNoise<RealT>>(3.0));
     C1->setPerturbation(P);
     C2->setPerturbation(P);
-    auto cdesign = ROL::OED::GreedyAlgorithmD<RealT,unsigned>(
+    auto cdesign = ROL::OED::GreedyAlgorithmRiskNeutralD<RealT,unsigned>(
         std::vector<ROL::Ptr<ROL::Constraint<RealT>>>{cmodel,cmodel}, std::vector<ROL::Ptr<ROL::Vector<RealT>>>{obs,obs},
         sampler, std::vector<ROL::Ptr<ROL::Vector<RealT>>>{theta,theta},
         std::vector<ROL::Ptr<ROL::OED::MomentOperator<RealT>>>{C1,C2}, wts, cost, 4.0, list, ROL::nullPtr, *outStream);
     auto cdiff = cdesign->clone(); cdiff->set(*cdesign); cdiff->axpy(-1,*design);
-    *outStream << "  constraint-based overload: design difference " << cdiff->norm() << std::endl;
+    *outStream << "  GreedyAlgorithmRiskNeutralD: design difference " << cdiff->norm() << std::endl;
     if (cdiff->norm() > errtol) errorFlag++;
 
     // 5. Nonuniform costs, one sample with weight 1: the greedy step ranks candidates by the log
@@ -282,7 +284,89 @@ int main(int argc, char *argv[]) {
     for (int i = 0; i < nsamp; ++i) sameDesign = sameDesign && (rd[i] == dd[i]);
     if (rd[bestPerCost] != 1 || sameDesign) errorFlag++;
 
-    // 6. Invalid inputs are rejected with std::invalid_argument.
+    // 6. GreedyAlgorithmRiskNeutral{A,C,E,I}, with nonuniform costs:
+    //    a. one sample with weight 1 gives the same design as the single-sample algorithm, since
+    //       for these criteria the risk-neutral increment equals the single-sample increment;
+    //    b. two weighted samples give the same design as GreedyAlgorithmRiskNeutral applied to
+    //       objectives built by hand.
+    {
+      auto makeOp = [&](bool hetero) {
+        auto M = ROL::makePtr<ROL::OED::StdMomentOperator<RealT>>(type,
+            hetero ? ROL::makePtr<PolynomialNoise<RealT>>(3.0) : ROL::Ptr<PolynomialNoise<RealT>>());
+        M->setPerturbation(P);
+        return M;
+      };
+      using Op   = ROL::Ptr<ROL::OED::MomentOperator<RealT>>;
+      using Obj  = ROL::Ptr<ROL::OED::GreedyObjective<RealT>>;
+      using Vecs = std::vector<ROL::Ptr<ROL::Vector<RealT>>>;
+      ROL::Ptr<ROL::Vector<RealT>> copt = ROL::makePtr<ROL::StdVector<RealT>>(ROL::makePtr<std::vector<RealT>>(std::vector<RealT>{1.0,0.5,0.25,0.125}));
+      const std::vector<RealT> tweight(deg+1,1);
+      const RealT budget = 2.0;
+      // Single-sample algorithm.
+      auto runSingle = [&](char crit, const Op& M) -> ROL::Ptr<ROL::Vector<RealT>> {
+        switch (crit) {
+          case 'A': return ROL::OED::GreedyAlgorithmA<RealT,unsigned>(cmodel,obs,sampler,theta,M,ncost,budget,list,ROL::nullPtr,*outStream);
+          case 'C': return ROL::OED::GreedyAlgorithmC<RealT,unsigned>(cmodel,obs,sampler,theta,M,copt,ncost,budget,list,ROL::nullPtr,*outStream);
+          case 'E': return ROL::OED::GreedyAlgorithmE<RealT,unsigned>(cmodel,obs,sampler,theta,M,ncost,budget,list,ROL::nullPtr,*outStream);
+          default:  return ROL::OED::GreedyAlgorithmI<RealT,unsigned>(cmodel,obs,sampler,theta,M,cmodel,obs,sampler,ncost,budget,list,ROL::nullPtr,*outStream);
+        }
+      };
+      // Risk-neutral algorithm over the given moment operators (one per sample).
+      auto runRiskNeutral = [&](char crit, const std::vector<Op>& Ms, const std::vector<RealT>& w) -> ROL::Ptr<ROL::Vector<RealT>> {
+        const std::vector<ROL::Ptr<ROL::Constraint<RealT>>> models(Ms.size(),cmodel);
+        const Vecs obsv(Ms.size(),obs), thetav(Ms.size(),theta);
+        switch (crit) {
+          case 'A': return ROL::OED::GreedyAlgorithmRiskNeutralA<RealT,unsigned>(models,obsv,sampler,thetav,Ms,w,ncost,budget,list,ROL::nullPtr,*outStream);
+          case 'C': return ROL::OED::GreedyAlgorithmRiskNeutralC<RealT,unsigned>(models,obsv,sampler,thetav,Ms,w,copt,ncost,budget,list,ROL::nullPtr,*outStream);
+          case 'E': return ROL::OED::GreedyAlgorithmRiskNeutralE<RealT,unsigned>(models,obsv,sampler,thetav,Ms,w,ncost,budget,list,ROL::nullPtr,*outStream);
+          default:  return ROL::OED::GreedyAlgorithmRiskNeutralI<RealT,unsigned>(models,obsv,sampler,thetav,Ms,w,cmodel,obs,sampler,ncost,budget,list,ROL::nullPtr,*outStream);
+        }
+      };
+      // Objective for one sample, built by hand.
+      auto makeObj = [&](char crit, const Op& M) -> Obj {
+        M->generateFactors(cmodel,theta,obs,sampler);
+        auto ts = ROL::makePtr<ROL::OED::TraceSampler<RealT>>(theta);
+        switch (crit) {
+          case 'A': return ROL::makePtr<ROL::OED::GreedyObjectiveA<RealT>>(M,ts,tweight,false);
+          case 'C': return ROL::makePtr<ROL::OED::GreedyObjectiveC<RealT>>(M,copt,false);
+          case 'E': return ROL::makePtr<ROL::OED::GreedyObjectiveE<RealT>>(M,false,0,-1.0);
+          default:  return ROL::makePtr<ROL::OED::GreedyObjectiveI<RealT>>(M,
+                        ROL::makePtr<ROL::OED::Factors<RealT>>(cmodel,theta,obs,sampler),sampler,ts,tweight,false);
+        }
+      };
+      auto diff = [](const ROL::Vector<RealT>& a, const ROL::Vector<RealT>& b) {
+        auto d = a.clone(); d->set(a); d->axpy(-1,b); return d->norm();
+      };
+      // GreedyObjectiveE starts its power iterations from a random vector, and from an empty
+      // design many E-increments tie, so its designs depend on the random state: reseed before
+      // each pair of runs that must agree (both construct their objectives in the same order).
+      for (char crit : {'A','C','E','I'}) {
+        std::srand(1234);
+        auto single = runSingle(crit,makeOp(true));
+        std::srand(1234);
+        auto oneSample    = runRiskNeutral(crit,{makeOp(true)},{1.0});
+        std::srand(4321);
+        auto twoSamples    = runRiskNeutral(crit,{makeOp(false),makeOp(true)},wts);
+        std::srand(4321);
+        auto hand   = ROL::OED::GreedyAlgorithmRiskNeutral<RealT,unsigned>(
+            std::vector<Obj>{makeObj(crit,makeOp(false)),makeObj(crit,makeOp(true))},wts,ncost,budget,list,ROL::nullPtr,*outStream);
+        const RealT e1 = diff(*oneSample,*single), e2 = diff(*twoSamples,*hand);
+        RealT nselTwo(0);
+        for (auto v : *ROL::staticPtrCast<ROL::ProbabilityVector<RealT>>(twoSamples)->getVector()) nselTwo += v;
+        *outStream << "  GreedyAlgorithmRiskNeutral" << crit << ": one sample vs. GreedyAlgorithm" << crit
+                   << " difference " << e1 << "; two samples vs. hand-built objectives difference " << e2
+                   << "; " << nselTwo << " experiments selected" << std::endl;
+        if (e1 > errtol || e2 > errtol || nselTwo < 1) errorFlag++;
+      }
+      // Mismatched sizes are rejected.
+      bool threw = false;
+      try { runRiskNeutral('A',{makeOp(false),makeOp(true)},{1.0}); }
+      catch (const std::invalid_argument&) { threw = true; }
+      *outStream << "  GreedyAlgorithmRiskNeutralA rejects mismatched sizes: " << threw << std::endl;
+      if (!threw) errorFlag++;
+    }
+
+    // 7. Invalid inputs are rejected with std::invalid_argument.
     {
       using Obj = ROL::OED::GreedyObjective<RealT>;
       auto add = ROL::makePtr<ROL::OED::GreedyObjectiveD<RealT>>(M1,false);
