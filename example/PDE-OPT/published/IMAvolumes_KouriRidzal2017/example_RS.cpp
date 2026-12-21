@@ -315,7 +315,7 @@ int main(int argc, char *argv[]) {
     optFull->finalize(false,true,*outStream);
     ROL::Solver<RealT> solverFull(optFull,*parlist);
     std::clock_t timerFull = std::clock();
-    solverFull.run(*outStream);
+    solverFull.solve(*outStream);
     *outStream << "Optimization time: "
                << static_cast<RealT>(std::clock()-timerFull)/static_cast<RealT>(CLOCKS_PER_SEC)
                << " seconds." << std::endl << std::endl;
