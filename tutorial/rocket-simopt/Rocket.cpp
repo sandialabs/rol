@@ -49,7 +49,7 @@ int main( int argc, char* argv[] ) {
   auto e_ptr = ROL::makePtr<vector>(N,dt);
   auto e = ROL::makePtr<ROL::StdVector<double>>(e_ptr);
 
-  auto con = ROL::makePtr<Rocket::Constraint>( N, T, mt, mf, ve, g );
+  auto con = ROL::makePtr<Rocket::Constraint>( N, T, mt, ve, g );
 
   double tol = 1.e-7; // Needed for solve
 
@@ -64,7 +64,7 @@ int main( int argc, char* argv[] ) {
   //  u->print(std::cout); 
   double htarg = w->dot(*u);  // Final height 
 
-  auto obj  = ROL::makePtr<Rocket::Objective>( N, T, mt, htarg, mu, w );
+  auto obj  = ROL::makePtr<Rocket::Objective>( N, T, htarg, mu, w );
   auto robj = ROL::makePtr<ROL::Reduced_Objective_SimOpt<double>>( obj, con, u, z, l );
 
   // Full space problem
