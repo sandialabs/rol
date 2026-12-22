@@ -12,6 +12,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CTEST_JUNIT_FILE: ctest-junit.xml
+
 jobs:
   test-standalone:
     runs-on: ubuntu-24.04
@@ -67,4 +70,13 @@ jobs:
     - name: Build ROL
       run: cmake --build "build-${{ matrix.compiler }}"
     - name: Run CTest
-      run: ctest --test-dir "build-${{ matrix.compiler }}" --output-on-failure
+      id: ctest
+      run: |
+        ctest --test-dir "build-${{ matrix.compiler }}" --output-on-failure \
+              --timeout 300 \
+              --output-junit "$CTEST_JUNIT_FILE"
+    - name: Publish test results
+      if: ${{ !cancelled() && steps.ctest.outcome != 'skipped' }}
+      uses: test-summary/action@v2
+      with:
+        paths: "build-${{ matrix.compiler }}/${{ env.CTEST_JUNIT_FILE }}"

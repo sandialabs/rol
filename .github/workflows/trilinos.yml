@@ -11,6 +11,9 @@ on:
   # push:
   #   branches: actions
 
+env:
+  CTEST_JUNIT_FILE: ctest-junit.xml
+
 jobs:
   test-trilinos:
     runs-on: ubuntu-latest
@@ -62,7 +65,13 @@ jobs:
               ../trilinos
         cmake --build ../trilinos/build
     - name: Run CTest in the ROL directory
+      id: ctest
       if: github.event_name != 'schedule' || github.ref == 'refs/heads/develop'
       run: |
         cd ../trilinos/build/packages/rol
-        ctest --output-on-failure
+        ctest --output-on-failure --timeout 300 --output-junit "$GITHUB_WORKSPACE/$CTEST_JUNIT_FILE"
+    - name: Publish test results
+      if: ${{ !cancelled() && steps.ctest.outcome != 'skipped' }}
+      uses: test-summary/action@v2
+      with:
+        paths: ${{ env.CTEST_JUNIT_FILE }}
