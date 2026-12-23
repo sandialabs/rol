@@ -4,16 +4,27 @@ on:
   pull_request:
     branches:
       - develop
+  push:
+    branches:
+      - develop
   workflow_dispatch:
   # push:
   #   branches: actions
+
+env:
+  CTEST_JUNIT_FILE: ctest-junit.xml
 
 jobs:
   test-trilinos:
     runs-on: ubuntu-latest
     steps:
     - name: Checkout ROL
-      uses: actions/checkout@v3
+      uses: actions/checkout@v7
+    - name: Set up ccache
+      uses: hendrikmuhs/ccache-action@v1.2
+      with:
+        key: trilinos
+        save: ${{ github.event_name == 'push' }}
     - name: Clone Trilinos
       if: github.event_name != 'schedule' || github.ref == 'refs/heads/develop'
       run: git clone https://github.com/trilinos/Trilinos.git --branch develop --depth 1 ../trilinos
@@ -38,6 +49,7 @@ jobs:
       run: |
         cmake -G Ninja \
               -D CMAKE_BUILD_TYPE:STRING=RELEASE \
+              -D CMAKE_CXX_COMPILER_LAUNCHER=ccache \
               -D BUILD_SHARED_LIBS:BOOL=ON \
               -D ROL_ENABLE_EXAMPLES=ON \
               -D ROL_ENABLE_TESTS=ON \
@@ -53,7 +65,13 @@ jobs:
               ../trilinos
         cmake --build ../trilinos/build
     - name: Run CTest in the ROL directory
+      id: ctest
       if: github.event_name != 'schedule' || github.ref == 'refs/heads/develop'
       run: |
         cd ../trilinos/build/packages/rol
-        ctest --output-on-failure
+        ctest --output-on-failure --timeout 300 --output-junit "$GITHUB_WORKSPACE/$CTEST_JUNIT_FILE"
+    - name: Publish test results
+      if: ${{ !cancelled() && steps.ctest.outcome != 'skipped' }}
+      uses: test-summary/action@v2
+      with:
+        paths: ${{ env.CTEST_JUNIT_FILE }}
