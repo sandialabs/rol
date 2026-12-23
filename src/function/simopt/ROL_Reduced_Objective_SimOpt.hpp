@@ -20,7 +20,7 @@ namespace ROL {
 
 /** \brief Hessian approximations for the reduced objective function.
 */
-enum class HessianApproximation : std::uint8_t {
+enum class HessianApproxType : std::uint8_t {
   None = 0,         // Use the Hessian
   FiniteDifference, // Finite differences of the gradient
   GaussNewton,      // Drop the second derivatives of the constraint and
@@ -49,7 +49,7 @@ private:
   Ptr<Vector<Real>> dualcontrol_;
 
   const bool storage_;
-  HessianApproximation hessApprox_;
+  HessianApproxType hessApproxType_;
 
   unsigned nupda_, nvalu_, ngrad_, nhess_, nprec_;
   unsigned nstat_, nadjo_, nssen_, nasen_;
@@ -83,7 +83,7 @@ public:
   /** \brief Constructor with a Hessian approximation.
 
       The inputs are those of the constructor above, with the Hessian
-      approximation hessApprox in place of the flag useFDhessVec.
+      approximation hessApproxType in place of the flag useFDhessVec.
   */
   Reduced_Objective_SimOpt(
       const Ptr<Objective_SimOpt<Real>> &obj,
@@ -92,7 +92,7 @@ public:
       const Ptr<Vector<Real>> &control,
       const Ptr<Vector<Real>> &adjoint,
       const bool storage,
-      const HessianApproximation hessApprox);
+      const HessianApproxType hessApproxType);
 
   /** \brief Secondary, general constructor for use with dual optimization vector spaces
              where the user does not define the dual() method.
@@ -122,7 +122,7 @@ public:
   /** \brief Constructor with a Hessian approximation.
 
       The inputs are those of the constructor above, with the Hessian
-      approximation hessApprox in place of the flag useFDhessVec.
+      approximation hessApproxType in place of the flag useFDhessVec.
   */
   Reduced_Objective_SimOpt(
       const Ptr<Objective_SimOpt<Real>> &obj,
@@ -134,7 +134,7 @@ public:
       const Ptr<Vector<Real>> &dualcontrol,
       const Ptr<Vector<Real>> &dualadjoint,
       const bool storage,
-      const HessianApproximation hessApprox);
+      const HessianApproxType hessApproxType);
 
   /** \brief Constructor.
 
@@ -160,7 +160,7 @@ public:
   /** \brief Constructor with a Hessian approximation.
 
       The inputs are those of the constructor above, with the Hessian
-      approximation hessApprox in place of the flag useFDhessVec.
+      approximation hessApproxType in place of the flag useFDhessVec.
   */
   Reduced_Objective_SimOpt(
       const Ptr<Objective_SimOpt<Real>> &obj,
@@ -170,7 +170,7 @@ public:
       const Ptr<Vector<Real>> &control,
       const Ptr<Vector<Real>> &adjoint,
       const bool storage,
-      const HessianApproximation hessApprox);
+      const HessianApproxType hessApproxType);
 
   /** \brief Secondary, general constructor for use with dual optimization vector spaces
              where the user does not define the dual() method.
@@ -202,7 +202,7 @@ public:
   /** \brief Constructor with a Hessian approximation.
 
       The inputs are those of the constructor above, with the Hessian
-      approximation hessApprox in place of the flag useFDhessVec.
+      approximation hessApproxType in place of the flag useFDhessVec.
   */
   Reduced_Objective_SimOpt(
       const Ptr<Objective_SimOpt<Real>> &obj,
@@ -215,7 +215,7 @@ public:
       const Ptr<Vector<Real>> &dualcontrol,
       const Ptr<Vector<Real>> &dualadjoint,
       const bool storage,
-      const HessianApproximation hessApprox);
+      const HessianApproxType hessApproxType);
 
   /** \brief Update the SimOpt objective function and equality constraint.
   */
@@ -244,7 +244,7 @@ public:
 
   /** \brief Set the Hessian approximation used in hessVec.
   */
-  void setHessApprox( const HessianApproximation hessApprox );
+  void setHessianApproxType( const HessianApproxType hessApproxType );
 
   /** \brief Apply a reduced Hessian preconditioner.
   */
