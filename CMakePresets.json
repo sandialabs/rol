@@ -28,6 +28,13 @@
       }
     },
     {
+      "name": "standalone-ci-coverage",
+      "inherits": "standalone-ci-debug",
+      "cacheVariables": {
+        "ROL_TEST_COVERAGE": true
+      }
+    },
+    {
       "name": "standalone-dev",
       "hidden": false,
       "cacheVariables": {
