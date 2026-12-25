@@ -49,9 +49,11 @@ public:
       lapack(makePtr<LAPACK<int,Real>>()), blas(makePtr<BLAS<int,Real>>()),
       nobs(cov->getFactors()->numObservations()) {
     obs.resize(nobs);
+    block.resize(nobs);
     for (unsigned i=0u; i<nobs; ++i) {
       obs[i] = factors->createObservationVector(true);
       obs[i]->set(*obs[i]->basis(i));
+      block[i] = factors->observationBlock(i);
     }
   }
   virtual ~GreedyObjective() {}
@@ -59,14 +61,10 @@ public:
     cov->update(x,UpdateType::Trial,iter);
   }
   virtual Real value(const Vector<Real>& x) const = 0;
+  // Magnitude of the change in value() from adding (or, with deletion, removing) experiment ind
+  // (for D, the change in -log det). GreedyObjectiveRiskNeutral relies on this: it sums the
+  // increments of its objectives.
   virtual Real computeIncrement(const Vector<Real>& x, unsigned ind) const = 0;
-  // Magnitude of the change in value() from adding (or, with deletion, removing) experiment ind,
-  // with the sign convention of computeIncrement. Unlike computeIncrement, it can be summed across
-  // objectives. The default suits criteria whose computeIncrement already is that change (A, C, E,
-  // and I); D overrides it.
-  virtual Real computeValueIncrement(const Vector<Real>& x, unsigned ind) const {
-    return computeIncrement(x,ind);
-  }
   virtual std::string getName() const { return "Undefined"; }
 
 protected:
@@ -74,6 +72,10 @@ protected:
   const Ptr<BLAS<int,Real>> blas;
   const unsigned nobs;
   std::vector<Ptr<Vector<Real>>> obs;
+  // For independent models, observations in different blocks give factors
+  // with disjoint support, so their products are exactly zero.
+  std::vector<int> block;
+  bool coupled(unsigned i, unsigned j) const { return block[i] == block[j]; }
 };
 
 template<typename Real>
@@ -117,8 +119,9 @@ public:
       XY_(i,i) = one + scal*X_[i]->apply(*Y_[i]);
       YY_(i,i) = Y_[i]->dot(*Y_[i]);
       for (unsigned j=0u; j<i; ++j) {
-        XY_(i,j) = scal*X_[i]->apply(*Y_[j]);
-        YY_(i,j) = Y_[i]->dot(*Y_[j]);
+        const bool c = coupled(i,j);
+        XY_(i,j) = c ? scal*X_[i]->apply(*Y_[j]) : static_cast<Real>(0);
+        YY_(i,j) = c ? Y_[i]->dot(*Y_[j]) : static_cast<Real>(0);
         YY_(j,i) = YY_(i,j);
       }
     }
@@ -144,6 +147,7 @@ private:
   using GreedyObjective<Real>::lapack;
   using GreedyObjective<Real>::nobs;
   using GreedyObjective<Real>::obs;
+  using GreedyObjective<Real>::coupled;
 };
 
 template<typename Real>
@@ -176,7 +180,7 @@ public:
       Yc_(i) = c_->apply(*Y_);
       SYc_(i) = Yc_(i);
       for (unsigned j=0u; j<=i; ++j)
-        XY_(i,j) = scal*Y_->apply(*X_[j]);
+        XY_(i,j) = coupled(i,j) ? scal*Y_->apply(*X_[j]) : static_cast<Real>(0);
       XY_(i,i) += one;
     }
     int info;
@@ -195,6 +199,7 @@ private:
   using GreedyObjective<Real>::blas;
   using GreedyObjective<Real>::nobs;
   using GreedyObjective<Real>::obs;
+  using GreedyObjective<Real>::coupled;
 };
 
 template<typename Real>
@@ -218,20 +223,18 @@ public:
       GreedyObjective<Real>::factors->applyAdjoint(*X_[i],*obs[i],ind); // Can Compute X offline
       GreedyObjective<Real>::cov->applyInverse(*Y_,*X_[i],x);
       for (unsigned j=0u; j<=i; ++j)
-        XY_(i,j) = scal*Y_->apply(*X_[j]);
+        XY_(i,j) = coupled(i,j) ? scal*Y_->apply(*X_[j]) : static_cast<Real>(0);
       XY_(i,i) += one;
     }
     int info;
     lapack->POTRF('L',nobs,XY_.values(),nobs,&info);
-    Real inc(1);
+    // Change in -log det, from the log of the determinant ratio.  The ratio
+    // itself overflows when there are many observations (e.g., one per
+    // frequency of an independent model).
+    Real inc(0);
     for (unsigned i=0u; i<nobs; ++i)
-      inc *= XY_(i,i)*XY_(i,i);
-    return -scal*(one-inc);
-  }
-  // computeIncrement is a determinant ratio minus one; the change in value() is its logarithm.
-  Real computeValueIncrement(const Vector<Real>& x, unsigned ind) const override final {
-    const Real inc = computeIncrement(x,ind);
-    return GreedyObjective<Real>::useDeletion ? -std::log1p(-inc) : std::log1p(inc);
+      inc += std::log(std::abs(XY_(i,i)));
+    return static_cast<Real>(2)*scal*inc;
   }
   std::string getName() const override final { return "D-Optimality"; }
 private:
@@ -242,6 +245,7 @@ private:
   using GreedyObjective<Real>::lapack;
   using GreedyObjective<Real>::nobs;
   using GreedyObjective<Real>::obs;
+  using GreedyObjective<Real>::coupled;
 };
 
 template<typename Real>
@@ -310,7 +314,7 @@ private:
         cov->applyInverse(*Y_[i],*X_[i],x);
 	SXa_(i) = X_[i]->apply(*a_);
         for (unsigned j=0u; j<=i; ++j)
-          XY_(i,j) = scal*Y_[i]->apply(*X_[j]);
+          XY_(i,j) = coupled(i,j) ? scal*Y_[i]->apply(*X_[j]) : static_cast<Real>(0);
         XY_(i,i) += one;
       }
       int info;
@@ -343,6 +347,7 @@ private:
   using GreedyObjective<Real>::blas;
   using GreedyObjective<Real>::nobs;
   using GreedyObjective<Real>::obs;
+  using GreedyObjective<Real>::coupled;
   using GreedyObjective<Real>::cov;
   using GreedyObjective<Real>::factors;
 };
@@ -407,7 +412,7 @@ public:
       GreedyObjective<Real>::factors->applyAdjoint(*X_[i],*obs[i],ind); // Can Compute X offline
       GreedyObjective<Real>::cov->applyInverse(*Y_,*X_[i],x);
       for (unsigned j=0u; j<=i; ++j)
-        XY_(i,j) = scal*Y_->apply(*X_[j]);
+        XY_(i,j) = coupled(i,j) ? scal*Y_->apply(*X_[j]) : static_cast<Real>(0);
       XY_(i,i) += one;
     }
     int infoF, infoS;
@@ -440,17 +445,16 @@ private:
   using GreedyObjective<Real>::blas;
   using GreedyObjective<Real>::nobs;
   using GreedyObjective<Real>::obs;
+  using GreedyObjective<Real>::coupled;
 };
 
 // Risk-neutral combination of greedy objectives, one per parameter sample (e.g., each linearized
 // at a different theta), sharing the same candidate experiments:
 //   value(x) = sum_k w_k value_k(x).
 // For D-optimality this is the pseudo-Bayesian criterion -sum_k w_k log det M_k(x).
-// The increment is the change in value() (for D, the log of each determinant ratio), so the greedy
-// step ranks candidates by the gain in value() per unit cost. GreedyObjectiveD instead returns the
-// determinant ratio minus one; the two rank candidates the same for uniform costs, but with
-// nonuniform costs a single sample with weight 1 can select a different design than
-// GreedyObjectiveD.
+// The increment is the weighted sum of the change in each value_k (for D, of each log determinant
+// ratio), so the greedy step ranks candidates by the gain in value() per unit cost. With a single
+// sample of weight 1 it selects the same design as the sample's own objective.
 // GreedyAlgorithmRiskNeutral{A,C,D,E,I} build this objective from one model, parameter, and
 // moment operator per sample.
 template<typename Real>
@@ -468,11 +472,8 @@ public:
     return val;
   }
   Real computeIncrement(const Vector<Real>& x, unsigned ind) const override {
-    return computeValueIncrement(x,ind);
-  }
-  Real computeValueIncrement(const Vector<Real>& x, unsigned ind) const override {
     Real inc(0);
-    for (unsigned k=0u; k<objs_.size(); ++k) inc += weights_[k]*objs_[k]->computeValueIncrement(x,ind);
+    for (unsigned k=0u; k<objs_.size(); ++k) inc += weights_[k]*objs_[k]->computeIncrement(x,ind);
     return inc;
   }
   std::string getName() const override {

@@ -11,6 +11,8 @@
 #define ROL_OED_INDEPENDENT_FACTORS_DEF_HPP
 
 #include "ROL_PartitionedVector.hpp"
+#include <algorithm>
+#include <iterator>
 
 namespace ROL::OED {
 
@@ -22,24 +24,30 @@ IndependentFactors<Real>::IndependentFactors(const Ptr<Objective<Real>>& model,
   auto pvec   = staticPtrCast<PartitionedVector<Real>>(theta);
   numOp_ = pvec->numVectors();
   factors_.resize(numOp_);
-  nobs_ = 0u;
-  nfact_ = 0u;
-  for (unsigned i=0; i < numOp_; ++i) {
+  for (unsigned i=0; i < numOp_; ++i)
     factors_[i] = makePtr<Factors<Real>>(pmodel.get(i),pvec.get(i),sampler);
-    nobs_ += factors_[i]->numObservations();
-    nfact_ += factors_[i]->numFactors();
-  }
+  setup();
 }
 
 template<typename Real>
 IndependentFactors<Real>::IndependentFactors(const std::vector<Ptr<Factors<Real>>>& factors)
   : factors_(factors), numOp_(factors.size()) {
+  setup();
+}
+
+template<typename Real>
+void IndependentFactors<Real>::setup() {
   nobs_ = 0u;
   nfact_ = 0u;
+  obsOffset_.clear();
+  std::vector<Ptr<Vector<Real>>> thetas(numOp_);
   for (unsigned i = 0u; i < numOp_; ++i) {
+    obsOffset_.push_back(nobs_);
     nobs_ += factors_[i]->numObservations();
     nfact_ += factors_[i]->numFactors();
+    thetas[i] = constPtrCast<Vector<Real>>(factors_[i]->getTheta());
   }
+  theta_ = makePtr<PartitionedVector<Real>>(thetas);
 }
 
 // Create a vector in the parameter space
@@ -91,9 +99,19 @@ void IndependentFactors<Real>::applyAdjoint(Vector<Real> &Fx, const Vector<Real>
   for (unsigned i = 0u; i < numOp_; ++i) {
     auto Fxi = dynamic_cast<PartitionedVector<Real>&>(Fx).get(i);
     auto xi = dynamic_cast<const PartitionedVector<Real>&>(x).get(i);
-    factors_[i]->applyAdjoint(*Fxi,*xi,pt);
+    // Each block is linear, so a zero input block gives a zero output block.
+    // The greedy objectives apply this to observation basis vectors, which are
+    // zero in all but one block.
+    if (xi->norm() == static_cast<Real>(0)) Fxi->zero();
+    else factors_[i]->applyAdjoint(*Fxi,*xi,pt);
   }
   //stopTimer("applyAdjoint");
+}
+
+template<typename Real>
+int IndependentFactors<Real>::observationBlock(int i) const {
+  auto it = std::upper_bound(obsOffset_.begin(),obsOffset_.end(),i);
+  return static_cast<int>(std::distance(obsOffset_.begin(),it)) - 1;
 }
 
 } // End ROL::OED Namespace
